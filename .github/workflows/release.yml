@@ -16,7 +16,8 @@ jobs:
         with:
           fetch-depth: 0 # the change list comes from the commits
       - name: Check the version
-        run: grep -qx "## Version: ${GITHUB_REF_NAME#v}" KleptoMarket.toc
+        run: |
+          grep -qx "## Version: ${GITHUB_REF_NAME#v}" KleptoMarket.toc
       # Goes to GitHub, and to CurseForge too once KleptoMarket.toc has X-Curse-Project-ID and the secret is set.
       - uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
         env:
