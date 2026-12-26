@@ -1,9 +1,9 @@
 # CurseForge page
 
-The text and settings for the addon's CurseForge page. `logo.png` is its picture.
+The text and settings for the addon's CurseForge page. `logo.png` is its picture. It describes the first version to be listed there: don't list the addon until everything below works.
 
 - **Name:** KleptoMarket
-- **Summary:** Shows when newer auction house prices are ready for WoW Forever, and loads them with one click.
+- **Summary:** Up-to-date auction prices on item tooltips, plus deals and favorites you can act on at the auction house.
 - **Class:** Addons
 - **Main category:** Auction & Economy
 - **License:** All Rights Reserved
@@ -15,18 +15,20 @@ KleptoMarket brings auction house deals and prices from the KleptoMarket Windows
 
 **This addon needs the KleptoMarket app, and the app needs access to a private KleptoMarket server. Without them, the addon has nothing to show.**
 
-### What it does
+### Prices on tooltips
 
-It adds one button above the auction house window:
+Hover over an item in your bags, at a vendor, in chat or at the auction house to see its current auction price and how old that price is.
 
-- When your prices are up to date, the button shows how old they are.
-- When newer prices are probably ready, it turns gold. Click it to load them.
+### Deals and favorites at the auction house
 
-The game reads new prices only when its interface loads, so clicking the button reloads the interface. That takes a few seconds and closes the auction house. The addon never reloads by itself.
+- See the app's best deals and your favorite items in a panel at the auction house.
+- Pick one to search for it straight away.
+- Before you buy, the addon checks the live price against the most you should pay.
+- You confirm every purchase. Nothing is bought automatically.
 
-### Where prices come from
+### Staying up to date
 
-The app saves the newest prices in your WoW folder after each hourly update. The addon reads that file and doesn't buy, sell or post anything.
+The app saves new prices in your WoW folder after each hourly update. The game reads them only when its interface loads, so a button above the auction house window tells you when newer prices are probably ready. Click it to reload the interface and load them. The addon never reloads by itself.
 
 The source code is at https://github.com/dfsf5263/klepto-market-addon.
 
