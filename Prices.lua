@@ -2,8 +2,18 @@
 local _, ns = ...
 
 -- The rarity colors the game uses for item names.
-local COLORS = { Poor = "9d9d9d", Common = "ffffff", Uncommon = "1eff00", Rare = "0070dd", Epic = "a335ee", Legendary = "ff8000", Artifact = "e6cc80", Heirloom = "00ccff" }
+local COLORS = { Poor = "9d9d9d", Common = "ffffff", Uncommon = "1eff00", Rare = "0070dd", Epic = "a335ee", Legendary = "ff8000", Artifact = "e5cc80", Heirloom = "00ccff" }
 local TYPES = { Flip = "Flip", BlackwaterToAlliance = "B2A", Vendor = "Vendor", Weekly = "Weekly" }
+
+-- The app explains them with the same words.
+local MEANINGS = {
+	Flip = "Buy the cheapest ones, then sell them for more at the same auction house. Someone listed them well below the usual price.",
+	BlackwaterToAlliance = "Buy at the Blackwater auction house, then sell at the Alliance one, where the same item costs more.",
+	Vendor = "Buy auctions that cost less than a vendor pays for the item, then sell them to any vendor.",
+	Weekly = "Buy on the day of the week when an item is usually cheapest, then sell on the day it usually costs the most.",
+}
+
+function ns.TypeMeaning(deal) return MEANINGS[deal.type] or "" end
 
 function ns.ColoredName(entry)
 	return "|cff" .. (COLORS[entry.quality] or "ffffff") .. (entry.name or ("Item " .. entry.item)) .. "|r"

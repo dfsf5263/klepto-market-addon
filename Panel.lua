@@ -37,8 +37,8 @@ end
 -- The app's words about the chosen entry.
 function ns.About(data, which, entry)
 	if which == "deals" then
-		return ("%s deal, %s confidence\nBuy up to %d for no more than %s each.\nSells for about %s each.\nExpected profit for all of them: %s"):format(
-			ns.TypeName(entry), entry.confidence:lower(), entry.units, ns.Money(entry.mostToPay), ns.Money(entry.sell), ns.Money(entry.profit))
+		return ("%s deal, %s confidence\n|cff9aa3ad%s|r\nBuy up to %d for no more than %s each.\nSells for about %s each.\nExpected profit for all of them: %s"):format(
+			ns.TypeName(entry), entry.confidence:lower(), ns.TypeMeaning(entry), entry.units, ns.Money(entry.mostToPay), ns.Money(entry.sell), ns.Money(entry.profit))
 	end
 	local lowest, market = ns.Price(data, entry.house, entry.item, entry.variant)
 	return (lowest and ("Market price %s\nCheapest at the last update %s"):format(ns.Money(market), ns.Money(lowest)) or "None were listed at the last update.")
