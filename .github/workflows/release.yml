@@ -1,0 +1,31 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+  release:
+    name: Package and Publish
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # the change list comes from the commits
+      - name: Check the version
+        run: grep -qx "## Version: ${GITHUB_REF_NAME#v}" KleptoMarket.toc
+      # Goes to GitHub, and to CurseForge too once KleptoMarket.toc has X-Curse-Project-ID and the secret is set.
+      - uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          GITHUB_OAUTH: ${{ github.token }}
+      # The app looks for these two by name.
+      - run: |
+          cp .release/KleptoMarket-*.zip KleptoMarket.zip
+          echo "${GITHUB_REF_NAME#v}" > version.txt
+          gh release upload "$GITHUB_REF_NAME" KleptoMarket.zip version.txt
+        env:
+          GH_TOKEN: ${{ github.token }}

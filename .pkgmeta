@@ -1,0 +1,7 @@
+package-as: KleptoMarket
+ignore:
+  - CLAUDE.md
+  - README.md
+  - media
+  - samples
+  - tests

@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: KleptoMarket
+## Notes: Brings the KleptoMarket app's deals and prices into the game.
+## Author: dfsf5263
+## Version: 0.1.0
+## X-Website: https://github.com/dfsf5263/klepto-market-addon
+## OptionalDeps: KleptoMarket_Data
+## SavedVariables: KleptoMarketDB
+
+Data.lua
+RefreshButton.lua
+KleptoMarket.lua
