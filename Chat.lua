@@ -1,4 +1,4 @@
--- Answers "!price" and "!pc" with an item link in guild chat, party chat and whispers. Each has a switch, and all start off.
+-- Answers "!price" and "!pc" with an item link in guild chat, party chat and whispers. Each has a switch, and all start on.
 local _, ns = ...
 
 local CREDIT = "via Klepto Market)" -- the end of every answer, which is also how other copies of the addon notice it

@@ -13,7 +13,7 @@ function ns.AddOptions()
 	Settings.RegisterInitializer(category, CreateSettingsListSectionHeaderInitializer("Price answers in chat"))
 	for _, switch in ipairs(SWITCHES) do
 		local key, name, about = unpack(switch)
-		local setting = Settings.RegisterAddOnSetting(category, "KLEPTOMARKET_CHAT_" .. key, key, KleptoMarketDB.chat, Settings.VarType.Boolean, name, false)
+		local setting = Settings.RegisterAddOnSetting(category, "KLEPTOMARKET_CHAT_" .. key, key, KleptoMarketDB.chat, Settings.VarType.Boolean, name, true)
 		Settings.CreateCheckbox(category, setting, about .. " It stays quiet in dungeons, raids and PvP matches.")
 	end
 	Settings.RegisterAddOnCategory(category)

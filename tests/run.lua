@@ -947,8 +947,16 @@ test("whispers are answered at once, to whoever asked", function()
 	same(1, #w.said)
 end)
 
-test("nothing is answered until a switch is on", function()
-	local g = game(chatData())
+test("all three chats are answered from the start, and a choice is kept", function()
+	game(chatData())
+	same(true, KleptoMarketDB.chat.GUILD and KleptoMarketDB.chat.PARTY and KleptoMarketDB.chat.WHISPER)
+	game(chatData(), { chat = { PARTY = false } })
+	same(false, KleptoMarketDB.chat.PARTY)
+	same(true, KleptoMarketDB.chat.GUILD)
+end)
+
+test("nothing is answered while its switch is off", function()
+	local g = game(chatData(), { chat = { GUILD = false, PARTY = false, WHISPER = false } })
 	same("Klepto Market", g.options)
 	same("Answer in guild chat, Answer in party chat, Answer whispers", table.concat(g.switches, ", "))
 	local function ask(event, flag) g.fire(event, "!pc " .. FLASK, "Zed Example", "", "", "", flag or "", 0, 0, "", 0, 1, "Player-1") end
