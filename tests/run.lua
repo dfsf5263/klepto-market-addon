@@ -550,6 +550,14 @@ test("purchases are recorded once the game says they happened", function()
 	same(2, #traded("buy"))
 end)
 
+test("a character without a realm name has no dash", function()
+	local g = game(data())
+	GetRealmName = function() return "" end
+	C_AuctionHouse.PostCommodity("item:7", 1, 1, 10)
+	g.fire("AUCTION_HOUSE_AUCTION_CREATED", 1)
+	same("Me", traded("post")[1].who)
+end)
+
 test("a sale is matched to its auction by name and price", function()
 	local g = game(data())
 	g.info = { [BEAR] = "Helm of the Bear", [OWL] = "Helm of the Owl" }

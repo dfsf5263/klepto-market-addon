@@ -21,10 +21,16 @@ end
 
 local function itemKey(item, variant) return item .. ":" .. variant end
 
+-- Forever has one realm and gives it no name.
+local function character()
+	local realm = GetRealmName()
+	return realm and realm ~= "" and UnitName("player") .. "-" .. realm or UnitName("player")
+end
+
 local function record(kind, trade)
 	local l = ledger()
 	if not l then return end
-	trade.type, trade.n, trade.at, trade.who = kind, l.next, time(), UnitName("player") .. "-" .. GetRealmName()
+	trade.type, trade.n, trade.at, trade.who = kind, l.next, time(), character()
 	l.next = l.next + 1
 	l.trades[#l.trades + 1] = trade
 	ns.Log("ledger", kind, trade.item, trade.variant, "units", trade.units, "total", trade.total)
@@ -133,6 +139,7 @@ local function onMoney(index)
 	local _, _, _, subject, money, _, daysLeft = GetInboxHeaderInfo(index)
 	if not money or money <= 0 then return end
 	local kind, name, _, total, _, deposit, cut, _, _, _, units = GetInboxInvoiceInfo(index)
+	if kind ~= "seller" then ns.Log("mail", "not a sale", "kind", kind, "money", money) end -- without the subject, which a player may have written
 	if kind ~= "seller" or not name or not total or total <= 0 or not firstTime(index, tostring(subject), money, tostring(daysLeft)) then return end
 	ns.Log("mail", subject, "name", name, "total", total, "deposit", deposit, "cut", cut, "units", units, "money", money)
 	units = units and units > 0 and units or 1
