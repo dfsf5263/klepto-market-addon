@@ -116,7 +116,7 @@ local function createRow(i)
 	row.Icon = row:CreateTexture(nil, "ARTWORK")
 	row.Icon:SetSize(18, 18)
 	row.Icon:SetPoint("LEFT", 4, 0)
-	row.Name = text(row, "GameFontHighlight", 200)
+	row.Name = text(row, "GameFontHighlightSmall", 202)
 	row.Name:SetWordWrap(false)
 	row.Name:SetPoint("LEFT", 28, 0)
 	row.Kind = text(row, "GameFontDisableSmall", 62)
@@ -128,7 +128,7 @@ local function createRow(i)
 	row:SetScript("OnClick", function(self) choose(self.entry) end)
 	row:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetHyperlink("item:" .. self.entry.item .. (self.entry.variant ~= "" and (":"):rep(12) .. "1:" .. self.entry.variant or ""))
+		GameTooltip:SetHyperlink(ns.ItemLink(self.entry))
 		GameTooltip:Show()
 	end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -168,6 +168,15 @@ function ns.MarketChanged()
 	if not panel or not panel:IsShown() then return end
 	for _, row in ipairs(rows) do row.Chosen:SetShown(row.entry == ns.market.entry) end
 	showDetail()
+end
+
+-- The game has looked up an item it didn't know a moment ago.
+function ns.NameArrived(item)
+	if not panel or not panel:IsShown() then return end
+	for _, row in ipairs(rows) do
+		if row.entry and row.entry.item == item then row.Name:SetText(ns.ColoredName(row.entry)) end
+	end
+	if ns.market.entry and ns.market.entry.item == item then showDetail() end
 end
 
 local function switch(to)

@@ -53,6 +53,7 @@ local function game(data)
 	Enum = { TooltipDataType = { Item = 0 } }
 	TooltipDataProcessor = { AddTooltipPostCall = function(_, f) g.addToTooltip = f end }
 	C_Item = { GetItemIconByID = function() return 1 end, GetItemNameByID = function() return "Known by the game" end }
+	C_Item.GetItemInfo = function(link) if g.info and g.info[link] then return g.info[link], link, 3 end end
 	local function record(name) return function(...) g.sent[#g.sent + 1] = { name, ... } end end
 	C_AuctionHouse = {
 		MakeItemKey = function(item) return { itemID = item, itemLevel = 0, itemSuffix = 0 } end,
@@ -356,6 +357,45 @@ test("gear is matched to its exact version and bought one at a time", function()
 	g.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 7)
 	same(1, m.wanted)
 	same("SendBrowseQuery", (g.last()))
+end)
+
+test("the exact version is searched for first, then the item's own name", function()
+	local g = game(data())
+	local m = g.ns.market
+	g.kinds, g.browse, g.listed = { [8] = { isCommodity = false } }, {}, {}
+	g.info = { ["item:8::::::::::::1:55"] = "Known Helm of the Bear" }
+	g.ns.Look({ item = 8, variant = "55", name = "Old Helm of the Bear", units = 1 }, 1000, 1)
+	for _, name in ipairs({ "Known Helm of the Bear", "Old Helm of the Bear", "Known by the game" }) do
+		local kind, query = g.last()
+		same("SendBrowseQuery " .. name, kind .. " " .. query.searchString)
+		g.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+	end
+	same("ready", m.step)
+	same(0, #m.offers)
+	same(3, #g.sent)
+end)
+
+test("a version is named in full even when the app only sent the plain name", function()
+	local g = game()
+	local entry = { item = 8, variant = "55", name = "Helm", quality = "Uncommon" }
+	local link, title = "item:8::::::::::::1:55", "Retrieving item information"
+	C_TooltipInfo = { GetHyperlink = function(l) same(link, l); return { lines = { { leftText = title } } } end }
+	same("|cff1eff00Helm|r", g.ns.ColoredName(entry)) -- not looked up yet
+	g.info = { [link] = "Helm" }
+	same("|cff1eff00Helm|r", g.ns.ColoredName(entry))
+	title = "Helm of the Bear"
+	same("|cff1eff00Helm of the Bear|r", g.ns.ColoredName(entry))
+	same("Helm of the Bear, Helm, Known by the game", table.concat(g.ns.SearchNames(entry), ", "))
+	C_TooltipInfo = nil
+end)
+
+test("a missing name comes from the game", function()
+	local g = game()
+	local entry = { item = 8, variant = "" }
+	same("|cffffffffItem 8|r", g.ns.ColoredName(entry))
+	g.info = { ["item:8"] = "Waders" }
+	same("|cff0070ddWaders|r", g.ns.ColoredName(entry))
+	g.fire("GET_ITEM_INFO_RECEIVED", 8) -- nothing is open
 end)
 
 test("this auction house's deals come first", function()

@@ -3,6 +3,7 @@ local _, ns = ...
 
 -- The rarity colors the game uses for item names.
 local COLORS = { Poor = "9d9d9d", Common = "ffffff", Uncommon = "1eff00", Rare = "0070dd", Epic = "a335ee", Legendary = "ff8000", Artifact = "e5cc80", Heirloom = "00ccff" }
+local RARITIES = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Artifact", "Heirloom" }
 local TYPES = { Flip = "Flip", BlackwaterToAlliance = "B2A", Vendor = "Vendor", Weekly = "Weekly" }
 
 -- The app explains them with the same words.
@@ -15,8 +16,45 @@ local MEANINGS = {
 
 function ns.TypeMeaning(deal) return MEANINGS[deal.type] or "" end
 
+-- An item link the game understands, with the version of gear with random stats.
+function ns.ItemLink(entry)
+	return "item:" .. entry.item .. (entry.variant ~= "" and (":"):rep(12) .. "1:" .. entry.variant or "")
+end
+
+-- The game's name and rarity, or nothing while it is still looking them up. Gear with random stats gets its full name, such as
+-- "of the Bear", which the title of its tooltip always has.
+local function gameName(entry)
+	local link = ns.ItemLink(entry)
+	local name, _, rarity = C_Item.GetItemInfo(link)
+	if name and entry.variant ~= "" and C_TooltipInfo then
+		local tip = C_TooltipInfo.GetHyperlink(link)
+		local title = tip and tip.lines and tip.lines[1] and tip.lines[1].leftText
+		if title and title:find(name, 1, true) == 1 then name = title end
+	end
+	return name, RARITIES[rarity]
+end
+
+-- The app's name for it, or else the game's. For gear with random stats the game's comes first, because it always names the version.
 function ns.ColoredName(entry)
-	return "|cff" .. (COLORS[entry.quality] or "ffffff") .. (entry.name or ("Item " .. entry.item)) .. "|r"
+	local name, quality = entry.name, entry.quality
+	if not name or entry.variant ~= "" then
+		local known, rarity = gameName(entry)
+		name, quality = known or name, quality or rarity
+	end
+	return "|cff" .. (COLORS[quality] or "ffffff") .. (name or ("Item " .. entry.item)) .. "|r"
+end
+
+-- What to type in the auction house's search box, best first: this version's full name, then the item's own name.
+function ns.SearchNames(entry)
+	local names, seen = {}, {}
+	local function add(name)
+		if name and not seen[name] then seen[name] = true; names[#names + 1] = name end
+	end
+	if entry.variant ~= "" then add((gameName(entry))) end
+	add(entry.name)
+	add((gameName(entry)))
+	add(C_Item.GetItemNameByID(entry.item))
+	return names
 end
 
 function ns.TypeName(deal) return TYPES[deal.type] or "Deal" end

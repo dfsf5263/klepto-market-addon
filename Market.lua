@@ -89,7 +89,10 @@ end
 local function searchNextKey()
 	market.at = market.at + 1
 	local key = market.keys[market.at]
-	if not key then return showOffers({}) end
+	if not key then
+		if market.names[market.nameAt + 1] then return market.searchNextName() end
+		return showOffers({})
+	end
 	market.message = #market.keys > 1 and ("Checking version %d of %d..."):format(market.at, #market.keys) or "Checking the live price..."
 	changed()
 	ask("ITEM_SEARCH_RESULTS_UPDATED", function()
@@ -114,12 +117,18 @@ local function readItem()
 	if right then showOffers(offers) else searchNextKey() end
 end
 
-local function searchByName()
-	local name = market.entry.name or C_Item.GetItemNameByID(market.entry.item)
-	if not name then return finish("idle", "The game doesn't know this item yet. Try again in a moment.") end
+function market.searchNextName()
+	market.nameAt, market.more = market.nameAt + 1, 0
+	local name = market.names[market.nameAt]
 	ask("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function()
 		C_AuctionHouse.SendBrowseQuery({ searchString = name, sorts = {}, filters = {}, itemClassFilters = {} })
 	end)
+end
+
+local function searchByName()
+	market.names, market.nameAt = ns.SearchNames(market.entry), 0
+	if #market.names == 0 then return finish("idle", "The game doesn't know this item yet. Try again in a moment.") end
+	market.searchNextName()
 end
 
 local function readNames(more)
@@ -135,6 +144,9 @@ local function readNames(more)
 	table.sort(keys, function(a, b) return math.abs((a.minPrice or 0) - near) < math.abs((b.minPrice or 0) - near) end)
 	market.keys, market.at = {}, 0
 	for i, row in ipairs(keys) do market.keys[i] = row.itemKey end
+	if #keys > 1 and market.entry.variant ~= "" then
+		market.note = market.note or "The auction house lists every version. The prices here are only for this one."
+	end
 	searchNextKey()
 end
 
