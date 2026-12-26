@@ -1,7 +1,7 @@
--- The deals and favorites window. It covers the auction house window while it is open, and never opens by itself.
+-- The deals and favorites window. It opens to the right of the auction house window, and never by itself.
 local _, ns = ...
 
-local ROW_HEIGHT, LIST_WIDTH, OFFERS_SHOWN = 24, 486, 8
+local PANEL_WIDTH, ROW_HEIGHT, LIST_WIDTH, OFFERS_SHOWN = 800, 24, 486, 8
 local panel, openButton, houseHere
 local rows = {}
 local tab = "deals"
@@ -245,8 +245,9 @@ end
 
 local function create()
 	panel = CreateFrame("Frame", "KleptoMarketPanel", AuctionHouseFrame, "ButtonFrameTemplate")
-	panel:SetAllPoints(AuctionHouseFrame)
-	panel:SetFrameStrata("HIGH")
+	panel:SetWidth(PANEL_WIDTH)
+	panel:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT")
+	panel:SetPoint("BOTTOMLEFT", AuctionHouseFrame, "BOTTOMRIGHT")
 	panel:EnableMouse(true)
 	if ButtonFrameTemplate_HidePortrait then ButtonFrameTemplate_HidePortrait(panel) end
 	if panel.Inset then panel.Inset:Hide() end
@@ -278,9 +279,21 @@ local function create()
 	panel:Hide()
 end
 
+-- KleptoDisenchant's window goes in the same place, so only one of the two is open at a time.
+local function makeRoom()
+	local other = DisenchantValueAuctionPanel
+	if not other then return end
+	if not panel.sharing then
+		panel.sharing = true
+		other:HookScript("OnShow", function() panel:Hide() end)
+	end
+	other:Hide()
+end
+
 local function toggle()
 	if not panel then create() end
 	if panel:IsShown() then return panel:Hide() end
+	makeRoom()
 	panel:Show()
 	showList()
 	showDetail()

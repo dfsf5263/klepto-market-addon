@@ -186,11 +186,19 @@ function ns.Buy()
 	market.units, market.total, market.auction = units, total, auction
 	if auction then return finish("confirm") end
 	finish("quoting", "Asking for the final price...")
-	market.quoting = true
 	local mine = token
+	market.starting = true
 	C_AuctionHouse.StartCommoditiesPurchase(market.entry.item, units)
+	market.starting, market.quoting = nil, true
 	C_Timer.After(ANSWER_WITHIN * 2, function() if mine == token then ns.Check("The auction house didn't give a price. Try again.") end end)
 end
+
+-- The game keeps one quote at a time. If its own window or another addon asks for one, ours is gone, and theirs must not be cancelled.
+hooksecurefunc(C_AuctionHouse, "StartCommoditiesPurchase", function()
+	if market.starting or not market.quoting then return end
+	market.quoting = nil
+	finish("ready", "Another purchase was started, so this one was stopped.")
+end)
 
 -- The second click.
 function ns.Confirm()
@@ -235,13 +243,13 @@ function ns.MarketEvent(event, first, second)
 		if event == "COMMODITY_SEARCH_RESULTS_UPDATED" and first == market.entry.item then readCommodity()
 		elseif event == "ITEM_SEARCH_RESULTS_UPDATED" and sameKey(first, market.keys[market.at]) then readItem()
 		elseif event:find("BROWSE_RESULTS") then readNames(market.more) end
-	elseif market.step == "quoting" and event == "COMMODITY_PRICE_UPDATED" then
+	elseif market.quoting and event == "COMMODITY_PRICE_UPDATED" then
 		if second > market.total then ns.Check("The price just went up, so nothing was bought. This is the price now.")
 		else
 			market.total = second
 			finish("confirm")
 		end
-	elseif market.step == "quoting" and event == "COMMODITY_PRICE_UNAVAILABLE" then
+	elseif market.quoting and event == "COMMODITY_PRICE_UNAVAILABLE" then
 		ns.Check("Someone else was faster, so nothing was bought. This is what is left.")
 	elseif market.step == "buying" then
 		if event == "COMMODITY_PURCHASE_SUCCEEDED" and not market.auction then done()

@@ -8,7 +8,7 @@ Item tooltips show the cheapest auction and the market price in each auction hou
 
 ## Deals and favorites
 
-**Deals and favorites**, above the auction house window, opens a list of both. Choose an item to see what is for sale right now, then buy it:
+**Deals and favorites**, above the auction house window, opens a list of both to the right of it. Choose an item to see what is for sale right now, then buy it:
 
 - Goods that stack: the first click asks the auction house for the final total, the second click pays it. If the total went up in between, nothing is bought.
 - Everything else: one auction at a time, also with a second click to confirm.

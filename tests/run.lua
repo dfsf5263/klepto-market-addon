@@ -19,6 +19,8 @@ local function game(data)
 		local w = { scripts = scripts or {} }
 		return setmetatable(w, { __index = function(_, method)
 			if method == "SetScript" then return function(self, what, f) self.scripts[what] = f end end
+			if method == "HookScript" then return function(self, what, f) self.hooks = self.hooks or {}; self.hooks[what] = f end end
+			if method == "SetPoint" then return function(self, ...) self.points = self.points or {}; table.insert(self.points, { ... }) end end
 			if method == "GetScript" then return function(self, what) return self.scripts[what] end end
 			if method == "SetText" then return function(self, text) self.text = text end end
 			if method == "GetStringWidth" then return function() return 100 end end
@@ -38,7 +40,9 @@ local function game(data)
 	end
 	g.now = os.time({ year = 2030, month = 1, day = 2, hour = 19, min = 20 })
 	time = function(t) return t and os.time(t) or g.now end
-	KleptoMarketData, KleptoMarketDB, AuctionHouseFrame = data, nil, nil
+	KleptoMarketData, KleptoMarketDB, AuctionHouseFrame, DisenchantValueAuctionPanel = data, nil, nil, nil
+	g.widget = widget
+	hooksecurefunc = function(where, name, f) local was = where[name]; where[name] = function(...) was(...); f(...) end end
 	CreateFrame = function(kind, name) local w = widget(); if name then g.named[name] = w else g.frame = g.frame or w end; return w end
 	C_Timer = { After = function(wait, f) if wait == 0 then f() else g.timers[#g.timers + 1] = f end end }
 	C_AddOns = { GetAddOnMetadata = function() return "0.1.0" end }
@@ -269,6 +273,32 @@ test("a price that went up is never paid", function()
 	same(false, (select(2, g.ns.BuyState())))
 end)
 
+test("a quote started elsewhere replaces ours, which can then not be confirmed", function()
+	for _, answered in ipairs({ false, true }) do
+		local g, m = cloth()
+		g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7)
+		g.ns.Buy()
+		if answered then g.fire("COMMODITY_PRICE_UPDATED", 11, 86) end
+		C_AuctionHouse.StartCommoditiesPurchase(99, 1)
+		same("ready", m.step)
+		g.fire("COMMODITY_PRICE_UPDATED", 1, 1) -- theirs
+		g.ns.Confirm()
+		g.ns.Leave()
+		same("StartCommoditiesPurchase", (g.last())) -- nothing bought, and theirs not cancelled
+	end
+end)
+
+test("a total that goes up before the second click is never paid", function()
+	local g, m = cloth()
+	g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7)
+	g.ns.Buy()
+	g.fire("COMMODITY_PRICE_UPDATED", 11, 86)
+	g.fire("COMMODITY_PRICE_UPDATED", 11, 87)
+	same("looking", m.step)
+	g.ns.Confirm()
+	for _, s in ipairs(g.sent) do assert(s[1] ~= "ConfirmCommoditiesPurchase") end
+end)
+
 test("old prices, too little gold and leaving stop a purchase", function()
 	local g, m = cloth()
 	g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7)
@@ -364,6 +394,24 @@ test("the window opens, lists, and closes with the auction house", function()
 	g.named.KleptoMarketOpenButton.scripts.OnClick()
 	same(false, panel.shown)
 	same(nil, g.ns.market.entry)
+end)
+
+test("the window sits beside the auction house and shares the place with KleptoDisenchant", function()
+	local g = game()
+	dofile("samples/Data.lua")
+	AuctionHouseFrame, g.kinds = {}, {}
+	DisenchantValueAuctionPanel = g.widget()
+	DisenchantValueAuctionPanel:Show()
+	g.fire("AUCTION_HOUSE_SHOW")
+	same(true, DisenchantValueAuctionPanel.shown)
+	g.named.KleptoMarketOpenButton.scripts.OnClick()
+	local panel = g.named.KleptoMarketPanel
+	same("TOPLEFT TOPRIGHT", panel.points[1][1] .. " " .. panel.points[1][3])
+	same(AuctionHouseFrame, panel.points[1][2])
+	same(false, DisenchantValueAuctionPanel.shown)
+	same(true, panel.shown)
+	DisenchantValueAuctionPanel.hooks.OnShow()
+	same(false, panel.shown)
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))
