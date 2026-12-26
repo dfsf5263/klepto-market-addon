@@ -14,6 +14,10 @@ Item tooltips show the cheapest auction and the market price in each auction hou
 - Everything else: one auction at a time, also with a second click to confirm. Each version of gear with random stats, such as "of the Bear", counts as its own item.
 - For a deal, it never offers anything above the most the app says to pay. For a favorite, the limit is your own price, if you set one.
 
+## Trades
+
+The addon quietly records your own auction house trades for the app: what you buy, post, sell and cancel, what expires, and what you sell to a vendor after buying it at the auction house. Sales and expired auctions are recorded when you collect their mail. It never records other players' names, and everything stays on your PC until the app picks it up.
+
 ## Refresh
 
 The button next to it says how old the prices are:

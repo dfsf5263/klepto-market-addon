@@ -23,7 +23,7 @@ end
 
 -- The game's name and rarity, or nothing while it is still looking them up. Gear with random stats gets its full name, such as
 -- "of the Bear", which the title of its tooltip always has.
-local function gameName(entry)
+function ns.GameName(entry)
 	local link = ns.ItemLink(entry)
 	local name, _, rarity = C_Item.GetItemInfo(link)
 	if name and entry.variant ~= "" and C_TooltipInfo then
@@ -38,7 +38,7 @@ end
 function ns.ColoredName(entry)
 	local name, quality = entry.name, entry.quality
 	if not name or entry.variant ~= "" then
-		local known, rarity = gameName(entry)
+		local known, rarity = ns.GameName(entry)
 		name, quality = known or name, quality or rarity
 	end
 	return "|cff" .. (COLORS[quality] or "ffffff") .. (name or ("Item " .. entry.item)) .. "|r"
@@ -50,9 +50,9 @@ function ns.SearchNames(entry)
 	local function add(name)
 		if name and not seen[name] then seen[name] = true; names[#names + 1] = name end
 	end
-	if entry.variant ~= "" then add((gameName(entry))) end
+	if entry.variant ~= "" then add((ns.GameName(entry))) end
 	add(entry.name)
-	add((gameName(entry)))
+	add((ns.GameName(entry)))
 	add(C_Item.GetItemNameByID(entry.item))
 	return names
 end

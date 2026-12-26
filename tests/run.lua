@@ -13,8 +13,8 @@ local function has(text, part)
 end
 
 -- Just enough of the game to load the addon and click the button.
-local function game(data)
-	local g = { reloads = 0, tip = {}, named = {}, timers = {}, sent = {}, gold = 1000000 }
+local function game(data, saved)
+	local g = { saved = saved, reloads = 0, tip = {}, named = {}, timers = {}, sent = {}, gold = 1000000 }
 	local function widget(scripts)
 		local w = { scripts = scripts or {} }
 		return setmetatable(w, { __index = function(_, method)
@@ -42,7 +42,10 @@ local function game(data)
 	time = function(t) return t and os.time(t) or g.now end
 	KleptoMarketData, KleptoMarketDB, AuctionHouseFrame, DisenchantValueAuctionPanel = data, nil, nil, nil
 	g.widget = widget
-	hooksecurefunc = function(where, name, f) local was = where[name]; where[name] = function(...) was(...); f(...) end end
+	hooksecurefunc = function(where, name, f)
+		if type(where) == "string" then where, name, f = _G, where, name end
+		local was = where[name]; where[name] = function(...) was(...); f(...) end
+	end
 	CreateFrame = function(kind, name) local w = widget(); if name then g.named[name] = w else g.frame = g.frame or w end; return w end
 	C_Timer = { After = function(wait, f) if wait == 0 then f() else g.timers[#g.timers + 1] = f end end }
 	C_AddOns = { GetAddOnMetadata = function() return "0.1.0" end }
@@ -53,7 +56,7 @@ local function game(data)
 	Enum = { TooltipDataType = { Item = 0 } }
 	TooltipDataProcessor = { AddTooltipPostCall = function(_, f) g.addToTooltip = f end }
 	C_Item = { GetItemIconByID = function() return 1 end, GetItemNameByID = function() return "Known by the game" end }
-	C_Item.GetItemInfo = function(link) if g.info and g.info[link] then return g.info[link], link, 3 end end
+	C_Item.GetItemInfo = function(link) if g.info and g.info[link] then return g.info[link], link, 3, nil, nil, nil, nil, nil, nil, nil, g.vendor end end
 	local function record(name) return function(...) g.sent[#g.sent + 1] = { name, ... } end end
 	C_AuctionHouse = {
 		MakeItemKey = function(item) return { itemID = item, itemLevel = 0, itemSuffix = 0 } end,
@@ -67,9 +70,27 @@ local function game(data)
 		GetNumItemSearchResults = function(key) return #(g.listed[key.itemSuffix] or {}) end,
 		GetItemSearchResultInfo = function(key, i) return g.listed[key.itemSuffix][i] end,
 	}
-	for _, name in ipairs({ "SendSearchQuery", "SendBrowseQuery", "StartCommoditiesPurchase", "ConfirmCommoditiesPurchase", "CancelCommoditiesPurchase", "PlaceBid" }) do
+	for _, name in ipairs({ "SendSearchQuery", "SendBrowseQuery", "StartCommoditiesPurchase", "ConfirmCommoditiesPurchase", "CancelCommoditiesPurchase", "PlaceBid",
+		"PostItem", "ConfirmPostItem", "PostCommodity", "ConfirmPostCommodity", "CancelAuction" }) do
 		C_AuctionHouse[name] = record(name)
 	end
+	-- A place in the bags is its item link here, and mail is a list of { subject, money, invoice, attachments }.
+	C_Item.DoesItemExist = function(place) return place ~= nil end
+	C_Item.GetItemLink = function(place) return place end
+	C_AuctionHouse.GetAuctionInfoByID = function(id) return g.auctions and g.auctions[id] end
+	C_AuctionHouse.CalculateCommodityDeposit = function(_, _, units) return units * 2 end
+	C_AuctionHouse.CalculateItemDeposit = function() return 30 end
+	g.mail, g.bags = {}, {}
+	UnitName, GetRealmName = function() return "Me" end, function() return "Home" end
+	GetInboxNumItems = function() return #g.mail end
+	GetInboxHeaderInfo = function(i) return nil, nil, "Auction House", g.mail[i].subject, g.mail[i].money or 0, 0, 29.5 end
+	GetInboxInvoiceInfo = function(i) return unpack(g.mail[i].invoice or {}, 1, 11) end
+	GetInboxItemLink = function(i, slot) local a = (g.mail[i].items or {})[slot]; return a and a[1] end
+	GetInboxItem = function(i, slot) local a = (g.mail[i].items or {})[slot]; return nil, nil, nil, a and a[2] end
+	TakeInboxMoney, TakeInboxItem, AutoLootMailItem, BuybackItem = function() end, function() end, function() end, function() end
+	GetBuybackItemLink = function() return g.buyback end
+	C_Container = { UseContainerItem = function() end, GetContainerItemInfo = function(bag, slot) return g.bags[bag .. ":" .. slot] end }
+	MerchantFrame = widget()
 	function g.last() local l = g.sent[#g.sent]; return l and l[1], l and l[2], l and l[3] end
 	function g.elapse() local due = g.timers; g.timers = {}; for _, f in ipairs(due) do f() end end
 	GameTooltip = widget()
@@ -77,6 +98,7 @@ local function game(data)
 	rawset(GameTooltip, "AddLine", function(_, line) table.insert(g.tip, line) end)
 	rawset(GameTooltip, "IsOwned", function() return false end)
 	g.ns = {}
+	KleptoMarketDB = g.saved
 	for line in io.lines("KleptoMarket.toc") do
 		local file = line:match("^(%w+%.lua)%s*$")
 		if file then assert(loadfile(file))("KleptoMarket", g.ns) end
@@ -484,6 +506,152 @@ test("a missing name comes from the game", function()
 	g.info = { ["item:8"] = "Waders" }
 	same("|cff0070ddWaders|r", g.ns.ColoredName(entry))
 	g.fire("GET_ITEM_INFO_RECEIVED", 8) -- nothing is open
+end)
+
+local BEAR, OWL = "item:8::::::::::::1:55", "item:8::::::::::::1:56"
+local function traded(kind)
+	local found = {}
+	for _, trade in ipairs(KleptoMarketDB.ledger.trades) do if trade.type == kind then found[#found + 1] = trade end end
+	return found
+end
+local function sold(name, units, total, deposit, cut)
+	return { subject = "Auction successful: " .. name, money = total + deposit - cut, invoice = { "seller", name, "Someone", total, total, deposit, cut, 0, 0, 0, units } }
+end
+
+test("purchases are recorded once the game says they happened", function()
+	local g = game(data())
+	g.ns.houseHere = 111
+	C_AuctionHouse.StartCommoditiesPurchase(7, 3)
+	g.fire("COMMODITY_PRICE_UPDATED", 50, 150)
+	same(0, #traded("buy"))
+	C_AuctionHouse.ConfirmCommoditiesPurchase(7, 3)
+	same(0, #traded("buy"))
+	g.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 0) -- the game says this for stackable goods too
+	g.fire("COMMODITY_PURCHASE_SUCCEEDED")
+	local buy = traded("buy")[1]
+	same("7::3:150:111:Me-Home", table.concat({ buy.item, buy.variant, buy.units, buy.total, buy.house, buy.who }, ":"))
+	g.fire("COMMODITY_PURCHASE_SUCCEEDED")
+	same(1, #traded("buy"))
+
+	g.auctions = { [5] = { itemLink = BEAR, buyoutAmount = 900 } }
+	C_AuctionHouse.PlaceBid(5, 100) -- only a bid
+	g.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 5)
+	same(1, #traded("buy"))
+	C_AuctionHouse.PlaceBid(5, 900)
+	g.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 5)
+	buy = traded("buy")[2]
+	same("8:55:1:900:2", table.concat({ buy.item, buy.variant, buy.units, buy.total, buy.n }, ":"))
+
+	C_AuctionHouse.StartCommoditiesPurchase(7, 1)
+	g.fire("COMMODITY_PRICE_UPDATED", 50, 50)
+	C_AuctionHouse.ConfirmCommoditiesPurchase(7, 1)
+	g.fire("COMMODITY_PURCHASE_FAILED")
+	g.fire("COMMODITY_PURCHASE_SUCCEEDED")
+	same(2, #traded("buy"))
+end)
+
+test("a sale is matched to its auction by name and price", function()
+	local g = game(data())
+	g.info = { [BEAR] = "Helm of the Bear", [OWL] = "Helm of the Owl" }
+	C_Item.GetItemNameByID = function() return "Helm" end
+	C_AuctionHouse.PostItem(BEAR, 3, 1, nil, 1000)
+	g.fire("AUCTION_HOUSE_AUCTION_CREATED", 21)
+	C_AuctionHouse.PostItem(OWL, 1, 1, nil, 2000)
+	g.fire("AUCTION_HOUSE_AUCTION_CREATED", 22)
+	g.fire("AUCTION_HOUSE_AUCTION_CREATED", 99) -- not ours to know about
+	local post = traded("post")[1]
+	same("8:55:1:1000:30:24:21", table.concat({ post.item, post.variant, post.units, post.total, post.deposit, post.hours, post.auction }, ":"))
+	same(2, traded("post")[2].hours)
+
+	g.mail = { sold("Helm", 1, 2000, 30, 100), sold("Helm of the Bear", 1, 1000, 30, 50), sold("Unknown", 1, 70, 0, 3) }
+	TakeInboxMoney(1)
+	TakeInboxMoney(1) -- asked for twice
+	AutoLootMailItem(2)
+	TakeInboxMoney(3)
+	local sales = traded("sale")
+	same(3, #sales)
+	same("8:56:2000:100:30:22", table.concat({ sales[1].item, sales[1].variant, sales[1].total, sales[1].cut, sales[1].deposit, sales[1].auction }, ":"))
+	same(nil, sales[1].unsure) -- only the owl was 2000
+	same("55", sales[2].variant)
+	same(nil, sales[3].item) -- posted before the addon was there, so only its name is known
+	same("Unknown", sales[3].name)
+	same(0, #KleptoMarketDB.ledger.open)
+	for _, line in ipairs(KleptoMarketDB.log) do same(nil, line:find("Someone")) end
+end)
+
+test("a sale that could be either version says so", function()
+	local g = game(data())
+	g.info = { [BEAR] = "Helm of the Bear", [OWL] = "Helm of the Owl" }
+	C_Item.GetItemNameByID = function() return "Helm" end
+	for i, link in ipairs({ BEAR, OWL }) do
+		C_AuctionHouse.PostItem(link, 3, 1, nil, 1000)
+		g.fire("AUCTION_HOUSE_AUCTION_CREATED", i)
+	end
+	g.mail = { sold("Helm", 1, 1000, 30, 50) }
+	TakeInboxMoney(1)
+	same(true, traded("sale")[1].unsure)
+end)
+
+test("part sales, expired and cancelled auctions add up", function()
+	local g = game(data())
+	g.info = { ["item:7"] = "Cloth" }
+	C_AuctionHouse.PostCommodity("item:7", 2, 20, 10)
+	g.fire("AUCTION_HOUSE_AUCTION_CREATED", 31)
+	same(40, traded("post")[1].deposit)
+	g.mail = { sold("Cloth", 5, 50, 10, 3), { subject = "Auction expired: Cloth (15)", items = { { "item:7", 10 }, { "item:7", 5 } } } }
+	TakeInboxMoney(1)
+	same(15, KleptoMarketDB.ledger.open[1].units)
+	TakeInboxItem(2, 1)
+	TakeInboxItem(2, 1)
+	AutoLootMailItem(2)
+	same(2, #traded("expired"))
+	same(10, traded("expired")[1].units)
+	same(5, traded("expired")[2].units)
+	same(0, #KleptoMarketDB.ledger.open)
+
+	C_AuctionHouse.PostCommodity("item:7", 2, 4, 10)
+	g.fire("AUCTION_HOUSE_AUCTION_CREATED", 32)
+	C_AuctionHouse.CancelAuction(32)
+	g.fire("AUCTION_CANCELED", 32)
+	same(4, traded("cancelled")[1].units)
+	g.mail = { { subject = "Auction cancelled: Cloth (4)", items = { { "item:7", 4 } } } }
+	TakeInboxItem(1, 1)
+	same(2, #traded("expired"))
+end)
+
+test("only what came from the auction house counts at a vendor", function()
+	local g = game(data())
+	g.info, g.vendor = { ["item:7"] = "Cloth", ["item:9"] = "Loot" }, 12
+	C_AuctionHouse.StartCommoditiesPurchase(7, 3)
+	g.fire("COMMODITY_PRICE_UPDATED", 5, 15)
+	C_AuctionHouse.ConfirmCommoditiesPurchase(7, 3)
+	g.fire("COMMODITY_PURCHASE_SUCCEEDED")
+	g.bags = { ["0:1"] = { hyperlink = "item:7", stackCount = 5 }, ["0:2"] = { hyperlink = "item:9", stackCount = 5 } }
+	C_Container.UseContainerItem(0, 1) -- no vendor is open
+	same(0, #traded("vendor"))
+	MerchantFrame:Show()
+	C_Container.UseContainerItem(0, 2)
+	C_Container.UseContainerItem(0, 1)
+	C_Container.UseContainerItem(0, 1)
+	same(1, #traded("vendor"))
+	same("3:36", traded("vendor")[1].units .. ":" .. traded("vendor")[1].total) -- the other 2 were not bought
+	g.buyback = "item:7"
+	BuybackItem(1)
+	BuybackItem(1)
+	same(1, #traded("buyback"))
+end)
+
+test("trades wait for the app, and go once it has them", function()
+	local kept = { ledger = { id = "a", next = 4, trades = { { n = 1 }, { n = 2 }, { n = 3 } }, bought = {},
+		open = { { auction = 1, at = 0 }, { auction = 2, at = taken } } } }
+	local d = data()
+	d.received = { a = 2, b = 9 }
+	game(d, kept)
+	same(1, #KleptoMarketDB.ledger.trades)
+	same(3, KleptoMarketDB.ledger.trades[1].n)
+	same(4, KleptoMarketDB.ledger.next)
+	same(1, #KleptoMarketDB.ledger.open)
+	same(2, KleptoMarketDB.ledger.open[1].auction)
 end)
 
 test("this auction house's deals come first", function()

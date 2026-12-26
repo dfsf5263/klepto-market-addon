@@ -17,7 +17,7 @@ local bought = {} -- auctions already bought, which the game can still list for 
 
 -- The last steps of looking and buying, saved with the addon's data so a purchase that goes wrong can be explained.
 local LOG_LINES = 80
-local function log(...)
+function ns.Log(...)
 	if not KleptoMarketDB then return end
 	local lines, parts = KleptoMarketDB.log or {}, { date("%H:%M:%S") }
 	for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
@@ -45,7 +45,7 @@ local function finish(step, message)
 	waiting = nil
 	token = token + 1
 	market.step, market.message = step, message or ""
-	log(step, #market.offers, "offers", market.message)
+	ns.Log(step, #market.offers, "offers", market.message)
 	changed()
 end
 
@@ -204,7 +204,7 @@ end
 -- entry: a deal or a favorite. limit: the most to pay for one, or nil when the user set none.
 function ns.Look(entry, limit, wanted)
 	market.entry, market.limit, market.wanted = entry, limit, wanted or 1
-	log("look", entry.item, entry.variant, "limit", limit, "wanted", market.wanted)
+	ns.Log("look", entry.item, entry.variant, "limit", limit, "wanted", market.wanted)
 	ns.Check()
 end
 
@@ -219,7 +219,7 @@ end
 local function calling(step) market.step, market.calling, market.blocked = step, true, nil end
 local function called()
 	market.calling = nil
-	if market.blocked then log("blocked") end
+	if market.blocked then ns.Log("blocked") end
 	return not market.blocked
 end
 
@@ -227,7 +227,7 @@ local BLOCKED = "The game blocked that, so nothing was bought. You can still buy
 
 -- The first click. Asks for a final price where there is one to ask for.
 function ns.Buy()
-	log("buy clicked", market.step)
+	ns.Log("buy clicked", market.step)
 	if market.step ~= "ready" then return end
 	if time() - market.checkedAt > FRESH_FOR then return ns.Check("The price was checked again because it was over a minute old.") end
 	local units, total, auction = ns.Choose(market.offers, market.limit, market.wanted)
@@ -257,7 +257,7 @@ end)
 
 -- The second click.
 function ns.Confirm()
-	log("confirm clicked", market.step, market.units, market.total)
+	ns.Log("confirm clicked", market.step, market.units, market.total)
 	if market.step ~= "confirm" then return end
 	local auction = market.auction
 	calling("buying")
@@ -296,7 +296,7 @@ end
 function ns.MarketEvent(event, first, second)
 	if event == "AUCTION_HOUSE_CLOSED" then return ns.Leave() end
 	if not market.entry then return end
-	if event:find("PURCHASE") or event:find("PRICE") or event:find("ERROR") or event:find("ACTION") then log(event, first, second) end
+	if event:find("PURCHASE") or event:find("PRICE") or event:find("ERROR") or event:find("ACTION") then ns.Log(event, first, second) end
 	if event:find("^ADDON_ACTION") then
 		if first == addonName and market.calling then market.blocked = true end
 		return

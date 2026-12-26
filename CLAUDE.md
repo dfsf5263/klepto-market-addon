@@ -14,7 +14,9 @@ The WoW Forever addon for the KleptoMarket app. This repo is public.
 - `KleptoMarket_Data` is written by the app and never shipped: CurseForge replaces every folder it installs.
 - The user confirms every purchase with a second click, and never pays more than the total shown.
 - `Prices.lua` and `Market.lua` don't touch the screen, so `tests/run.lua` can test them. An item's variant is the bonus number in its link.
-- Money is a whole number of copper, per unit.
+- Money is a whole number of copper, per unit. In `Ledger.lua` a trade's total is for all its units.
+- `Ledger.lua` only watches. It never records another player's name. A trade stays in `KleptoMarketDB.ledger` until `KleptoMarketData.received` says it has arrived.
+- Inside a click, call the auction house before changing anything on screen. Otherwise the game blocks the call.
 - Docs and comments describe only the current state. Git is the history.
 - `media/curseforge.md` holds the CurseForge page. A tag `v<version>` publishes to GitHub, and to CurseForge once the toc has `X-Curse-Project-ID` and the repo has the `CF_API_TOKEN` secret.
 - Commit messages follow Conventional Commits. Releases are `chore(release): <version>`. Ask before publishing one.

@@ -2,7 +2,7 @@
 local _, ns = ...
 
 local PANEL_WIDTH, ROW_HEIGHT, LIST_WIDTH, OFFERS_SHOWN = 800, 24, 486, 8
-local panel, openButton, houseHere
+local panel, openButton
 local rows = {}
 local tab = "deals"
 
@@ -137,14 +137,14 @@ end
 
 local function showList()
 	local ok = ns.DataState(KleptoMarketData) == "ok"
-	local entries = ok and ns.Rows(KleptoMarketData, tab, houseHere) or {}
+	local entries = ok and ns.Rows(KleptoMarketData, tab, ns.houseHere) or {}
 	for i, entry in ipairs(entries) do
 		rows[i] = rows[i] or createRow(i)
 		local row = rows[i]
 		row.entry = entry
 		row.Icon:SetTexture(C_Item.GetItemIconByID(entry.item) or 134400)
 		row.Name:SetText(ns.ColoredName(entry))
-		local elsewhere = houseHere and entry.house ~= houseHere
+		local elsewhere = ns.houseHere and entry.house ~= ns.houseHere
 		row.Kind:SetText(elsewhere and ns.HouseName(KleptoMarketData, entry.house) or tab == "deals" and ns.TypeName(entry) or "")
 		row:SetAlpha(elsewhere and 0.5 or 1)
 		local first, second = ns.RowFigures(KleptoMarketData, tab, entry)
@@ -161,7 +161,7 @@ local function showList()
 	panel.HeadSecond:SetText(tab == "deals" and "Profit" or "Cheapest")
 	panel.Deals:SetEnabled(tab ~= "deals")
 	panel.Favorites:SetEnabled(tab ~= "favorites")
-	panel.House:SetText("You are at: " .. (houseHere and ns.HouseName(KleptoMarketData, houseHere) or "Any auction house"))
+	panel.House:SetText("You are at: " .. (ns.houseHere and ns.HouseName(KleptoMarketData, ns.houseHere) or "Any auction house"))
 end
 
 function ns.MarketChanged()
@@ -190,8 +190,8 @@ end
 local function nextHouse()
 	local houses = ns.DataState(KleptoMarketData) == "ok" and KleptoMarketData.houses or {}
 	local at = 0
-	for i, house in ipairs(houses) do if house.id == houseHere then at = i end end
-	houseHere = houses[at + 1] and houses[at + 1].id or nil
+	for i, house in ipairs(houses) do if house.id == ns.houseHere then at = i end end
+	ns.houseHere = houses[at + 1] and houses[at + 1].id or nil
 	showList()
 end
 
@@ -319,6 +319,6 @@ function ns.ShowPanelButton()
 		openButton:SetScript("OnClick", toggle)
 	end
 	openButton:SetText("Deals and favorites")
-	if ns.DataState(KleptoMarketData) == "ok" then houseHere = ns.HouseHere(KleptoMarketData, (UnitFactionGroup("npc"))) end
+	if ns.DataState(KleptoMarketData) == "ok" then ns.houseHere = ns.HouseHere(KleptoMarketData, (UnitFactionGroup("npc"))) end
 	if panel then panel:Hide() end
 end
