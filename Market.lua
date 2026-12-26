@@ -2,7 +2,7 @@
 --
 -- Goods that stack are sold by the unit ("commodities"): the game quotes a total, and the second click accepts it.
 -- Everything else is bought one auction at a time. The game only allows buying inside a click.
-local _, ns = ...
+local addonName, ns = ...
 
 local ANSWER_WITHIN, TRIES = 3, 3 -- the auction house sometimes drops a request
 local FRESH_FOR = 60 -- seconds a live price is trusted for
@@ -14,6 +14,17 @@ ns.market = market
 local waiting -- the request to send when the auction house is ready: { send, event, tries, sent }
 local token = 0
 local bought = {} -- auctions already bought, which the game can still list for a moment
+
+-- The last steps of looking and buying, saved with the addon's data so a purchase that goes wrong can be explained.
+local LOG_LINES = 80
+local function log(...)
+	if not KleptoMarketDB then return end
+	local lines, parts = KleptoMarketDB.log or {}, { date("%H:%M:%S") }
+	for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+	lines[#lines + 1] = table.concat(parts, " ")
+	while #lines > LOG_LINES do table.remove(lines, 1) end
+	KleptoMarketDB.log = lines
+end
 
 local function changed() if ns.MarketChanged then ns.MarketChanged() end end
 
@@ -34,6 +45,7 @@ local function finish(step, message)
 	waiting = nil
 	token = token + 1
 	market.step, market.message = step, message or ""
+	log(step, #market.offers, "offers", market.message)
 	changed()
 end
 
@@ -52,13 +64,21 @@ local function try()
 	C_Timer.After(ANSWER_WITHIN, function()
 		if mine ~= token or waiting ~= request then return end
 		request.sent, request.tries = false, request.tries + 1
-		if request.tries < TRIES then try() else finish("idle", "The auction house didn't answer. Click the item to try again.") end
+		if request.tries < TRIES then try() elseif request.empty then request.empty() else finish("idle", "The auction house didn't answer. Click the item to try again.") end
 	end)
 end
 
 local function ask(event, send)
 	waiting = { event = event, send = send, tries = 0 }
 	try()
+end
+
+-- The first answer can be empty while the real one is still on its way, so nothing for sale is only believed when the game says
+-- that was everything, or after asking again.
+local function tooSoon(rows, full, read)
+	if rows > 0 or full or waiting.tries >= TRIES then return false end
+	waiting.empty = read
+	return true
 end
 
 local function showOffers(offers)
@@ -75,9 +95,12 @@ local function searchCommodity()
 	ask("COMMODITY_SEARCH_RESULTS_UPDATED", function() C_AuctionHouse.SendSearchQuery(C_AuctionHouse.MakeItemKey(item), { { sortOrder = 0, reverseSort = false } }, false) end)
 end
 
-local function readCommodity()
+local readCommodity, readItem
+function readCommodity()
 	local item, offers = market.entry.item, {}
-	for i = 1, C_AuctionHouse.GetNumCommoditySearchResults(item) or 0 do
+	local rows = C_AuctionHouse.GetNumCommoditySearchResults(item) or 0
+	if tooSoon(rows, C_AuctionHouse.HasFullCommoditySearchResults(item), readCommodity) then return end
+	for i = 1, rows do
 		local row = C_AuctionHouse.GetCommoditySearchResultInfo(item, i)
 		local units = row and row.quantity - (row.numOwnerItems or 0) or 0
 		if units > 0 then offers[#offers + 1] = { price = row.unitPrice, units = units } end
@@ -101,9 +124,11 @@ local function searchNextKey()
 	end)
 end
 
-local function readItem()
+function readItem()
 	local key, offers, right = market.keys[market.at], {}, false
-	for i = 1, C_AuctionHouse.GetNumItemSearchResults(key) or 0 do
+	local rows = C_AuctionHouse.GetNumItemSearchResults(key) or 0
+	if tooSoon(rows, C_AuctionHouse.HasFullItemSearchResults(key), readItem) then return end
+	for i = 1, rows do
 		local row = C_AuctionHouse.GetItemSearchResultInfo(key, i)
 		local item, variant = ns.FromLink(row and row.itemLink)
 		if item == market.entry.item and variant == market.entry.variant then
@@ -179,6 +204,7 @@ end
 -- entry: a deal or a favorite. limit: the most to pay for one, or nil when the user set none.
 function ns.Look(entry, limit, wanted)
 	market.entry, market.limit, market.wanted = entry, limit, wanted or 1
+	log("look", entry.item, entry.variant, "limit", limit, "wanted", market.wanted)
 	ns.Check()
 end
 
@@ -188,8 +214,20 @@ function ns.Leave()
 	finish("idle")
 end
 
+-- These go around a call the game only allows inside a click. Nothing may be redrawn before the call: once a click has changed its
+-- button, the game no longer counts it as a click and blocks the call.
+local function calling(step) market.step, market.calling, market.blocked = step, true, nil end
+local function called()
+	market.calling = nil
+	if market.blocked then log("blocked") end
+	return not market.blocked
+end
+
+local BLOCKED = "The game blocked that, so nothing was bought. You can still buy it in the auction house's own window."
+
 -- The first click. Asks for a final price where there is one to ask for.
 function ns.Buy()
+	log("buy clicked", market.step)
 	if market.step ~= "ready" then return end
 	if time() - market.checkedAt > FRESH_FOR then return ns.Check("The price was checked again because it was over a minute old.") end
 	local units, total, auction = ns.Choose(market.offers, market.limit, market.wanted)
@@ -197,27 +235,32 @@ function ns.Buy()
 	if total > GetMoney() then return finish("ready", "You don't have enough gold for that.") end
 	market.units, market.total, market.auction = units, total, auction
 	if auction then return finish("confirm") end
+	market.quoting = true
+	calling("quoting")
+	C_AuctionHouse.StartCommoditiesPurchase(market.entry.item, units)
+	if not called() then
+		market.quoting = nil
+		return finish("ready", BLOCKED)
+	end
+	if market.step ~= "quoting" then return end -- already answered
 	finish("quoting", "Asking for the final price...")
 	local mine = token
-	market.starting = true
-	C_AuctionHouse.StartCommoditiesPurchase(market.entry.item, units)
-	market.starting, market.quoting = nil, true
 	C_Timer.After(ANSWER_WITHIN * 2, function() if mine == token then ns.Check("The auction house didn't give a price. Try again.") end end)
 end
 
 -- The game keeps one quote at a time. If its own window or another addon asks for one, ours is gone, and theirs must not be cancelled.
 hooksecurefunc(C_AuctionHouse, "StartCommoditiesPurchase", function()
-	if market.starting or not market.quoting then return end
+	if market.calling or not market.quoting then return end
 	market.quoting = nil
 	finish("ready", "Another purchase was started, so this one was stopped.")
 end)
 
 -- The second click.
 function ns.Confirm()
+	log("confirm clicked", market.step, market.units, market.total)
 	if market.step ~= "confirm" then return end
 	local auction = market.auction
-	finish("buying", "Buying...")
-	local mine = token
+	calling("buying")
 	if auction then
 		bought[auction.auction] = true
 		C_AuctionHouse.PlaceBid(auction.auction, auction.total)
@@ -225,6 +268,13 @@ function ns.Confirm()
 		market.quoting = nil
 		C_AuctionHouse.ConfirmCommoditiesPurchase(market.entry.item, market.units)
 	end
+	if not called() then
+		if auction then bought[auction.auction] = nil end
+		return finish("ready", BLOCKED)
+	end
+	if market.step ~= "buying" then return end -- already answered
+	finish("buying", "Buying...")
+	local mine = token
 	C_Timer.After(ANSWER_WITHIN * 3, function() if mine == token then ns.Check("The auction house didn't say whether that worked. Check your mail before buying again.") end end)
 end
 
@@ -246,6 +296,11 @@ end
 function ns.MarketEvent(event, first, second)
 	if event == "AUCTION_HOUSE_CLOSED" then return ns.Leave() end
 	if not market.entry then return end
+	if event:find("PURCHASE") or event:find("PRICE") or event:find("ERROR") or event:find("ACTION") then log(event, first, second) end
+	if event:find("^ADDON_ACTION") then
+		if first == addonName and market.calling then market.blocked = true end
+		return
+	end
 	local expected = waiting and waiting.event
 	if event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" or event == "ITEM_KEY_ITEM_INFO_RECEIVED" then
 		if expected == "KIND" and event == "ITEM_KEY_ITEM_INFO_RECEIVED" then waiting.sent = false end
@@ -277,4 +332,5 @@ ns.MARKET_EVENTS = {
 	"AUCTION_HOUSE_CLOSED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "ITEM_KEY_ITEM_INFO_RECEIVED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
 	"AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
 	"COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED", "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_SHOW_ERROR",
+	"ADDON_ACTION_FORBIDDEN", "ADDON_ACTION_BLOCKED",
 }

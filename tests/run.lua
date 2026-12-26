@@ -59,6 +59,8 @@ local function game(data)
 		MakeItemKey = function(item) return { itemID = item, itemLevel = 0, itemSuffix = 0 } end,
 		GetItemKeyInfo = function(key) return g.kinds and g.kinds[key.itemID] end,
 		HasFullBrowseResults = function() return true end,
+		HasFullCommoditySearchResults = function() return not g.partial end,
+		HasFullItemSearchResults = function() return not g.partial end,
 		GetBrowseResults = function() return g.browse end,
 		GetNumCommoditySearchResults = function() return #g.listed end,
 		GetCommoditySearchResultInfo = function(_, i) return g.listed[i] end,
@@ -257,6 +259,92 @@ test("goods that stack are quoted, then confirmed", function()
 	same("Bought 8 for 86c.", m.message)
 	same(0, m.wanted)
 	same(false, (select(2, g.ns.BuyState())))
+end)
+
+test("the game is asked before anything is redrawn, or it blocks the click", function()
+	local g = game(data())
+	local m = g.ns.market
+	local redrawn = false
+	g.ns.MarketChanged = function() redrawn = true end
+	-- Like the game: a call after a redraw in the same click is blocked.
+	local function strict(name)
+		local real = C_AuctionHouse[name]
+		C_AuctionHouse[name] = function(...)
+			if redrawn or g.refuse then return g.fire("ADDON_ACTION_BLOCKED", "KleptoMarket", "UNKNOWN()") end
+			real(...)
+		end
+	end
+	for _, name in ipairs({ "StartCommoditiesPurchase", "ConfirmCommoditiesPurchase", "PlaceBid" }) do strict(name) end
+	local function click(f) redrawn = false; f(); same(true, redrawn) end
+
+	g.kinds, g.listed = { [7] = { isCommodity = true }, [8] = { isCommodity = false } }, { { unitPrice = 50, quantity = 3 } }
+	g.ns.Look({ item = 7, variant = "" }, nil, 1)
+	g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7)
+	click(g.ns.Buy)
+	same("StartCommoditiesPurchase", (g.last()))
+	same("quoting", m.step)
+	g.fire("COMMODITY_PRICE_UPDATED", 50, 50)
+	click(g.ns.Confirm)
+	same("ConfirmCommoditiesPurchase", (g.last()))
+	same("buying", m.step)
+
+	local key = { itemID = 8, itemLevel = 20, itemSuffix = 1 }
+	g.browse, g.listed = { { itemKey = key, minPrice = 9 } }, { [1] = { { auctionID = 5, itemLink = "item:8", buyoutAmount = 900, quantity = 1 } } }
+	local function look()
+		g.ns.Look({ item = 8, variant = "" }, nil, 1)
+		g.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+		g.fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+	end
+	look()
+	click(g.ns.Buy)
+	g.refuse = true
+	click(g.ns.Confirm)
+	same("ready", m.step)
+	has(m.message, "The game blocked that")
+	g.refuse = false
+	look()
+	click(g.ns.Buy) -- a refused auction can be tried again
+	click(g.ns.Confirm)
+	same("PlaceBid", (g.last()))
+	same("buying", m.step)
+end)
+
+test("an empty first answer is not believed while more can come", function()
+	local g = game(data())
+	local m = g.ns.market
+	g.kinds, g.listed, g.partial = { [7] = { isCommodity = true } }, {}, true
+	g.ns.Look({ item = 7, variant = "" }, nil, 1) -- a favorite without a price
+	g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7)
+	same("looking", m.step)
+	g.listed, g.partial = { { unitPrice = 50, quantity = 3 } }, false
+	g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7)
+	same("ready", m.step)
+	same("Buy", (g.ns.BuyState()))
+	same(true, (select(2, g.ns.BuyState())))
+	g.ns.Buy()
+	g.fire("COMMODITY_PRICE_UPDATED", 50, 50)
+	g.ns.Confirm()
+	same("ConfirmCommoditiesPurchase", (g.last()))
+	has(table.concat(KleptoMarketDB.log, "\n"), "confirm clicked confirm 1 50")
+
+	g.listed, g.partial = {}, true
+	g.ns.Look({ item = 7, variant = "" }, nil, 1)
+	for _ = 1, 3 do g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7); same("looking", m.step); g.elapse() end
+	same("ready", m.step) -- asked three times, so there really are none
+	same("None are for sale here right now.", (select(3, g.ns.BuyState())))
+end)
+
+test("gear with an empty first answer is waited for too", function()
+	local g = game(data())
+	local key = { itemID = 8, itemLevel = 20, itemSuffix = 1 }
+	g.kinds, g.browse, g.listed, g.partial = { [8] = { isCommodity = false } }, { { itemKey = key, minPrice = 9 } }, {}, true
+	g.ns.Look({ item = 8, variant = "" }, nil, 1)
+	g.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+	g.fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+	same("looking", g.ns.market.step)
+	g.listed = { [1] = { { auctionID = 5, itemLink = "item:8", buyoutAmount = 900, quantity = 1 } } }
+	g.fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+	same(1, #g.ns.market.offers)
 end)
 
 test("a price that went up is never paid", function()
