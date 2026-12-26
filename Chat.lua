@@ -30,6 +30,15 @@ function ns.PlainMoney(copper)
 	return #parts > 0 and table.concat(parts, " ") or "0c"
 end
 
+-- An age rather than a time, because the others can be in another time zone.
+function ns.Age(seconds)
+	local minutes = math.floor(math.max(0, seconds) / 60)
+	if minutes < 1 then return "just now" end
+	if minutes < 60 then return minutes .. " min ago" end
+	local hours = math.floor(minutes / 60)
+	return hours == 1 and "1 hour ago" or hours .. " hours ago"
+end
+
 local function count(units)
 	local text = ("%d"):format(units):reverse():gsub("(%d%d%d)", "%1,"):reverse()
 	return (text:gsub("^,", ""))
@@ -57,7 +66,7 @@ function ns.PriceAnswer(data, link, item, variant, now)
 			short[#short + 1] = full[#full]
 		end
 	end
-	local ending = (" (Prices from %s %s"):format(ns.When(data.takenAt, now), CREDIT)
+	local ending = (" (Prices from %s %s"):format(ns.Age(now - data.takenAt), CREDIT)
 	if not listed then return ("%s isn't listed at %s.%s"):format(link, join(names), ending) end
 	-- A long name with prices in gold at both houses can be too much for one message. The number listed goes first, then the link.
 	local answer = link .. " " .. table.concat(full, " ") .. ending
@@ -195,9 +204,9 @@ function ns.StartChat()
 		random = math.random,
 		me = ns.Character,
 		takenAt = function() return KleptoMarketData.takenAt end,
-		age = function() return time() - KleptoMarketData.takenAt end,
+		age = function() return GetServerTime() - KleptoMarketData.takenAt end,
 		on = function(chat) return KleptoMarketDB.chat[chat] == true and not quiet() end,
-		answer = function(question) return ns.PriceAnswer(KleptoMarketData, question.link, question.item, question.variant, time()) end,
+		answer = function(question) return ns.PriceAnswer(KleptoMarketData, question.link, question.item, question.variant, GetServerTime()) end,
 		tell = function(chat, text) return C_ChatInfo.SendAddonMessage(PREFIX, text, chat) == Enum.SendAddonMessageResult.Success end,
 		say = function(chat, text, to) C_ChatInfo.SendChatMessage(text, chat, nil, chat == "WHISPER" and to or nil) end,
 	})

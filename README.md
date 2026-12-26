@@ -18,7 +18,7 @@ Item tooltips show the cheapest auction and the market price in each auction hou
 
 Someone types `!price` or `!pc` and an item link, and the addon answers in the same place:
 
-> [Runecloth] Alliance: cheapest 4s 90c, market 5s 1c, 2,300 listed. Blackwater: none listed. (Prices from 5:16 PM via Klepto Market)
+> [Runecloth] Alliance: cheapest 4s 90c, market 5s 1c, 2,300 listed. Blackwater: none listed. (Prices from 18 min ago via Klepto Market)
 
 - It works in guild chat, party chat and whispers. Each has its own switch in the game's **Options**, under **AddOns**, **Klepto Market**. All three start off.
 - When several members have it on, only one answers in guild or party chat: the one with the newest prices. The addons agree on that through hidden messages, which hold the question's ID, the time of the prices and the character's name.

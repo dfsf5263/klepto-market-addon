@@ -99,6 +99,7 @@ local function game(data, saved)
 	rawset(GameTooltip, "IsOwned", function() return false end)
 	g.said, g.told, g.switches, issecretvalue = {}, {}, {}, nil
 	GetTime = function() return g.now end
+	GetServerTime = GetTime
 	IsInInstance = function() return g.inside or false end
 	C_ChatInfo = {
 		RegisterAddonMessagePrefix = function(prefix) g.prefix = prefix end,
@@ -777,13 +778,21 @@ end
 
 test("the answer has the prices of both houses, their time and where they come from", function()
 	local ns, d = game().ns, chatData()
-	same(FLASK .. " Alliance: cheapest 4s 90c, market 5s 1c, 2,300 listed. Blackwater: none listed. (Prices from 7:15 PM via Klepto Market)",
-		ns.PriceAnswer(d, FLASK, 900001, "", taken + 60))
+	same(FLASK .. " Alliance: cheapest 4s 90c, market 5s 1c, 2,300 listed. Blackwater: none listed. (Prices from 18 min ago via Klepto Market)",
+		ns.PriceAnswer(d, FLASK, 900001, "", taken + 18 * 60 + 59))
 	has(ns.PriceAnswer(d, HELM, 900002, "12722", taken), "Blackwater: cheapest 2g, market 6g 20s, 1 listed.")
-	same(HELM .. " isn't listed at Alliance or Blackwater. (Prices from 7:15 PM via Klepto Market)", ns.PriceAnswer(d, HELM, 900002, "", taken))
-	has(ns.PriceAnswer(d, FLASK, 900001, "", taken + 10 * 3600), "(Prices from Jan 2, 7:15 PM via Klepto Market)")
+	same(HELM .. " isn't listed at Alliance or Blackwater. (Prices from just now via Klepto Market)", ns.PriceAnswer(d, HELM, 900002, "", taken))
+	has(ns.PriceAnswer(d, FLASK, 900001, "", taken + 10 * 3600), "(Prices from 10 hours ago via Klepto Market)")
 	same(nil, ns.PriceAnswer(d, FLASK, 900001, "", taken + 24 * 3600 + 1))
 	same(nil, ns.PriceAnswer(nil, FLASK, 900001, "", taken))
+end)
+
+test("the age of the prices is in minutes, then hours", function()
+	local ns = game().ns
+	for seconds, words in pairs({ [-30] = "just now", [59] = "just now", [60] = "1 min ago",
+		[3599] = "59 min ago", [3600] = "1 hour ago", [7199] = "1 hour ago", [7200] = "2 hours ago", [86400] = "24 hours ago" }) do
+		same(words, ns.Age(seconds))
+	end
 end)
 
 test("the longest answer still fits in one message and keeps its ending", function()
