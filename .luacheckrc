@@ -1,6 +1,6 @@
 std = "lua51"
 max_line_length = 180
 globals = { "KleptoMarketData", "KleptoMarketDB" }
-read_globals = { "AuctionHouseFrame", "C_AddOns", "C_Timer", "CreateFrame", "GameTooltip", "GetAddOnMetadata", "ReloadUI", "date", "time" }
-files["tests"] = { globals = { "AuctionHouseFrame", "C_AddOns", "C_Timer", "CreateFrame", "GameTooltip", "ReloadUI", "date", "time" }, ignore = { "212", "213" } }
+read_globals = { "AuctionHouseFrame", "ButtonFrameTemplate_HidePortrait", "C_AddOns", "C_AuctionHouse", "C_Item", "C_Timer", "CreateFrame", "Enum", "GameTooltip", "GetAddOnMetadata", "GetMoney", "GetMoneyString", "ReloadUI", "TooltipDataProcessor", "UnitFactionGroup", "date", "issecretvalue", "time" }
+files["tests"] = { globals = { "AuctionHouseFrame", "C_AddOns", "C_AuctionHouse", "C_Item", "C_Timer", "CreateFrame", "Enum", "GameTooltip", "GetMoney", "GetMoneyString", "ReloadUI", "TooltipDataProcessor", "UnitFactionGroup", "date", "time" }, ignore = { "212", "213" } }
 files["samples"] = { ignore = { "631" } }

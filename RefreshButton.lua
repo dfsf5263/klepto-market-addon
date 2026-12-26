@@ -1,4 +1,4 @@
--- One button above the auction house window. The game only reads new data when the interface loads, so clicking it reloads.
+-- The Refresh button above the auction house window. The game only reads new data when the interface loads, so clicking it reloads.
 local _, ns = ...
 
 local GOLD = { 0.95, 0.76, 0.31 }
@@ -54,4 +54,5 @@ function ns.ShowRefreshButton()
 	if not AuctionHouseFrame then return end
 	if not button then create() end
 	update()
+	return button
 end

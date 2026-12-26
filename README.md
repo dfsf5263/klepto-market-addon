@@ -1,13 +1,27 @@
 # KleptoMarket addon
 
-A WoW Forever addon that brings the deals and prices from the [KleptoMarket app](https://github.com/dfsf5263/klepto-market-app) into the game. Without the app, it has nothing to show.
+A WoW Forever addon that uses the deals, favorites and prices from the [KleptoMarket app](https://github.com/dfsf5263/klepto-market-app). Without the app, it has nothing to show.
 
-It adds one button above the auction house window:
+## Prices on tooltips
+
+Item tooltips show the cheapest auction and the market price in each auction house, and when the prices are from. If the item is one of the app's deals or has a price you asked to be told about, they say that too.
+
+## Deals and favorites
+
+**Deals and favorites**, above the auction house window, opens a list of both. Choose an item to see what is for sale right now, then buy it:
+
+- Goods that stack: the first click asks the auction house for the final total, the second click pays it. If the total went up in between, nothing is bought.
+- Everything else: one auction at a time, also with a second click to confirm.
+- For a deal, it never offers anything above the most the app says to pay. For a favorite, the limit is your own price, if you set one.
+
+## Refresh
+
+The button next to it says how old the prices are:
 
 - **"Prices from 7:15 PM"**: the prices are up to date.
 - **"New prices available: click to refresh"** in gold: an hourly update has probably come out since they were loaded.
 
-The game only reads new data when the interface loads, so clicking the button reloads it. That takes a few seconds and closes the auction house. It never reloads by itself.
+The game reads new data only when the interface loads, so clicking the button reloads it. That takes a few seconds and closes the auction house. It never reloads by itself.
 
 ## Install
 

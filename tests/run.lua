@@ -14,7 +14,7 @@ end
 
 -- Just enough of the game to load the addon and click the button.
 local function game(data)
-	local g = { events = {}, scripts = {}, reloads = 0, tip = {}, text = nil }
+	local g = { reloads = 0, tip = {}, named = {}, timers = {}, sent = {}, gold = 1000000 }
 	local function widget(scripts)
 		local w = { scripts = scripts or {} }
 		return setmetatable(w, { __index = function(_, method)
@@ -23,18 +23,48 @@ local function game(data)
 			if method == "SetText" then return function(self, text) self.text = text end end
 			if method == "GetStringWidth" then return function() return 100 end end
 			if method == "SetShown" then return function(self, shown) self.shown = shown end end
+			if method == "Show" then return function(self) self.shown = true end end
+			if method == "Hide" then return function(self) local was = self.shown; self.shown = false; if was and self.scripts.OnHide then self.scripts.OnHide(self) end end end
+			if method == "IsShown" then return function(self) return self.shown end end
+			if method == "SetEnabled" then return function(self, on) self.enabled = on end end
+			if method == "SetNumber" then return function(self, n) self.number = n end end
+			if method == "GetNumber" then return function(self) return self.number end end
 			if method == "GetFontString" then return function(self) self.font = self.font or widget(); return self.font end end
 			if method:find("^Create") then return function() return widget() end end
-			if method:find("^%u") then return function() end end
+			for _, verb in ipairs({ "Set", "Get", "Is", "Has", "Enable", "Register", "Play", "Stop", "Clear", "Add" }) do
+				if method:find("^" .. verb) then return function() end end
+			end
 		end })
 	end
 	g.now = os.time({ year = 2030, month = 1, day = 2, hour = 19, min = 20 })
 	time = function(t) return t and os.time(t) or g.now end
 	KleptoMarketData, KleptoMarketDB, AuctionHouseFrame = data, nil, nil
-	CreateFrame = function(kind, name) local w = widget(); if name then g.button = w else g.frame = w end; return w end
-	C_Timer = { After = function(_, f) f() end }
+	CreateFrame = function(kind, name) local w = widget(); if name then g.named[name] = w else g.frame = g.frame or w end; return w end
+	C_Timer = { After = function(wait, f) if wait == 0 then f() else g.timers[#g.timers + 1] = f end end }
 	C_AddOns = { GetAddOnMetadata = function() return "0.1.0" end }
 	ReloadUI = function() g.reloads = g.reloads + 1 end
+	GetMoneyString = function(copper) return copper .. "c" end
+	GetMoney = function() return g.gold end
+	UnitFactionGroup = function() return g.faction end
+	Enum = { TooltipDataType = { Item = 0 } }
+	TooltipDataProcessor = { AddTooltipPostCall = function(_, f) g.addToTooltip = f end }
+	C_Item = { GetItemIconByID = function() return 1 end, GetItemNameByID = function() return "Known by the game" end }
+	local function record(name) return function(...) g.sent[#g.sent + 1] = { name, ... } end end
+	C_AuctionHouse = {
+		MakeItemKey = function(item) return { itemID = item, itemLevel = 0, itemSuffix = 0 } end,
+		GetItemKeyInfo = function(key) return g.kinds and g.kinds[key.itemID] end,
+		HasFullBrowseResults = function() return true end,
+		GetBrowseResults = function() return g.browse end,
+		GetNumCommoditySearchResults = function() return #g.listed end,
+		GetCommoditySearchResultInfo = function(_, i) return g.listed[i] end,
+		GetNumItemSearchResults = function(key) return #(g.listed[key.itemSuffix] or {}) end,
+		GetItemSearchResultInfo = function(key, i) return g.listed[key.itemSuffix][i] end,
+	}
+	for _, name in ipairs({ "SendSearchQuery", "SendBrowseQuery", "StartCommoditiesPurchase", "ConfirmCommoditiesPurchase", "CancelCommoditiesPurchase", "PlaceBid" }) do
+		C_AuctionHouse[name] = record(name)
+	end
+	function g.last() local l = g.sent[#g.sent]; return l and l[1], l and l[2], l and l[3] end
+	function g.elapse() local due = g.timers; g.timers = {}; for _, f in ipairs(due) do f() end end
 	GameTooltip = widget()
 	rawset(GameTooltip, "SetText", function() g.tip = {} end)
 	rawset(GameTooltip, "AddLine", function(_, line) table.insert(g.tip, line) end)
@@ -49,6 +79,7 @@ local function game(data)
 	return g
 end
 
+local function ns_money(copper) return tostring(copper) end
 local taken = os.time({ year = 2030, month = 1, day = 2, hour = 19, min = 15 })
 local function data(at) return { format = 1, takenAt = at or taken, deals = { {}, {} } } end
 
@@ -70,9 +101,9 @@ test("the button says how old the prices are", function()
 	local g = game(data())
 	AuctionHouseFrame = {}
 	g.fire("AUCTION_HOUSE_SHOW")
-	same("Prices from 7:15 PM", g.button.text)
-	same(false, g.button.Glow.shown)
-	g.button.scripts.OnEnter(g.button)
+	same("Prices from 7:15 PM", g.named.KleptoMarketRefreshButton.text)
+	same(false, g.named.KleptoMarketRefreshButton.Glow.shown)
+	g.named.KleptoMarketRefreshButton.scripts.OnEnter(g.named.KleptoMarketRefreshButton)
 	same("2 deals and prices from 7:15 PM.", g.tip[1])
 	same("The next update is due at about 8:18 PM.", g.tip[2])
 	has(g.tip[3], "Clicking reloads")
@@ -83,13 +114,13 @@ test("it turns gold by itself while the auction house is open", function()
 	AuctionHouseFrame = {}
 	g.fire("AUCTION_HOUSE_SHOW")
 	g.now = taken + 3780
-	g.button.scripts.OnUpdate(g.button, 4)
-	same("Prices from 7:15 PM", g.button.text)
-	g.button.scripts.OnUpdate(g.button, 1)
-	same("New prices available: click to refresh", g.button.text)
-	same(true, g.button.Glow.shown)
+	g.named.KleptoMarketRefreshButton.scripts.OnUpdate(g.named.KleptoMarketRefreshButton, 4)
+	same("Prices from 7:15 PM", g.named.KleptoMarketRefreshButton.text)
+	g.named.KleptoMarketRefreshButton.scripts.OnUpdate(g.named.KleptoMarketRefreshButton, 1)
+	same("New prices available: click to refresh", g.named.KleptoMarketRefreshButton.text)
+	same(true, g.named.KleptoMarketRefreshButton.Glow.shown)
 	same(0, g.reloads) -- never by itself
-	g.button.scripts.OnClick(g.button)
+	g.named.KleptoMarketRefreshButton.scripts.OnClick(g.named.KleptoMarketRefreshButton)
 	same(1, g.reloads)
 end)
 
@@ -97,7 +128,7 @@ test("old, missing and unreadable data are explained", function()
 	local g = game(data(taken - 26 * 3600))
 	AuctionHouseFrame = {}
 	g.fire("AUCTION_HOUSE_SHOW")
-	same("Prices from Jan 1, 5:15 PM", g.button.text)
+	same("Prices from Jan 1, 5:15 PM", g.named.KleptoMarketRefreshButton.text)
 	has(g.ns.ButtonTip(KleptoMarketData, g.ns.loadedAt, g.now)[2], "Is the KleptoMarket app open?")
 	local ns = game(nil).ns
 	same("No prices yet: click to refresh", (ns.ButtonText(nil, 0, 0)))
@@ -107,7 +138,7 @@ end)
 test("nothing breaks without the auction house window", function()
 	local g = game(data())
 	g.fire("AUCTION_HOUSE_SHOW")
-	same(nil, g.button)
+	same(nil, g.named.KleptoMarketRefreshButton)
 end)
 
 test("a note is left for the app on the way out", function()
@@ -127,6 +158,211 @@ test("the app's sample data can be read", function()
 	same("ok", g.ns.DataState(KleptoMarketData))
 	same("Sample Flask", KleptoMarketData.deals[1].name)
 	same("string", type(KleptoMarketData.prices[111]))
+	same(8500, KleptoMarketData.favorites[1].atOrBelow)
+	local lines = g.ns.TooltipLines(KleptoMarketData, 900001, "", KleptoMarketData.writtenAt, ns_money)
+	same("Alliance cheapest", lines[2][1])
+	same("9000", lines[2][2])
+	same("9100", lines[3][2])
+	same("Blackwater cheapest", lines[4][1])
+	same("Flip deal at Alliance: pay up to", lines[6][1])
+	same("7125", lines[6][2])
+	same("Favorite: tell me at or below", lines[7][1])
+end)
+
+test("the item and its version come from its link", function()
+	local from = game().ns.FromLink
+	local function check(link, item, variant) local i, v = from(link); same(item, i); same(variant, v) end
+	check("|cff1eff00|Hitem:10099::::::::60:1489::1:1:12749:1:28:5238:::::|h[Councillor's Gloves of the Prophet]|h|r", 10099, "12749")
+	check("|cnIQ1:|Hitem:14047::::::::60:::::::::|h[Runecloth]|h|r", 14047, "")
+	check("item:14047", 14047, "")
+	check("|Hspell:13262|h[Disenchant]|h", nil, nil)
+	check(nil, nil, nil)
+end)
+
+test("a price is found only for exactly that item and version", function()
+	local ns = game().ns
+	local d = { prices = { [111] = ";140::7:8:9;1404::1:2:3;1404:55:4:5:6;" } }
+	same(1, (ns.Price(d, 111, 1404, "")))
+	same(6, select(3, ns.Price(d, 111, 1404, "55")))
+	same(nil, ns.Price(d, 111, 404, ""))
+	same(nil, ns.Price(d, 111, 1404, "5"))
+	same(nil, ns.Price(d, 117, 1404, ""))
+	same(nil, ns.Price(d, 111, 1404, "5")) -- remembered
+	same(10, (ns.Price({ prices = { [111] = ";1404::10:2:3;" } }, 111, 1404, ""))) -- but not across updates
+end)
+
+test("tooltips gain lines, and unknown items gain none", function()
+	local g = game()
+	dofile("samples/Data.lua")
+	local shown = {}
+	local tooltip = { AddDoubleLine = function(_, left, right) shown[#shown + 1] = left .. " " .. right end }
+	g.addToTooltip(tooltip, { hyperlink = "|Hitem:900001::::::::60:::::::::|h[x]|h" })
+	has(shown[1], "KleptoMarket")
+	same("Alliance cheapest 9000c", shown[2])
+	shown = {}
+	g.addToTooltip(tooltip, { hyperlink = "item:5" })
+	g.addToTooltip(tooltip, {})
+	g.addToTooltip({}, { hyperlink = "item:900001" })
+	KleptoMarketData = nil
+	g.addToTooltip(tooltip, { hyperlink = "item:900001" })
+	same(0, #shown)
+end)
+
+test("it never picks anything above the limit", function()
+	local choose = game().ns.Choose
+	local offers = { { price = 10, units = 5 }, { price = 12, units = 5 }, { price = 13, units = 100 } }
+	local function check(units, total, limit, wanted) local u, t = choose(offers, limit, wanted); same(units, u); same(total, t) end
+	check(7, 74, 12, 7) -- 5 x 10 + 2 x 12
+	check(10, 110, 12, 50) -- 5 x 10 + 5 x 12
+	check(0, 0, 9, 50)
+	check(20, 240, nil, 20) -- 50 + 60 + 10 x 13
+	check(0, 0, 12, 0)
+	local units, total, auction = choose({ { price = 10, units = 1, total = 10, auction = 1 }, { price = 11, units = 1, total = 11, auction = 2 } }, 12, 5)
+	same("1 10 1", units .. " " .. total .. " " .. auction.auction) -- one at a time
+end)
+
+local function cloth()
+	local g = game(data())
+	g.kinds = { [7] = { isCommodity = true } }
+	g.listed = { { unitPrice = 10, quantity = 5 }, { unitPrice = 12, quantity = 8, numOwnerItems = 3 }, { unitPrice = 20, quantity = 50 } }
+	g.ns.Look({ item = 7, variant = "", name = "Cloth", units = 8 }, 12, 8)
+	return g, g.ns.market
+end
+
+test("goods that stack are quoted, then confirmed", function()
+	local g, m = cloth()
+	same("SendSearchQuery", (g.last()))
+	g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 99) -- someone else's search
+	same("looking", m.step)
+	g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7)
+	same("ready", m.step)
+	same(5, m.offers[2].units) -- your own aren't counted
+	same("8 for 86c in total", (select(3, g.ns.BuyState())))
+	g.ns.Confirm() -- too early: nothing
+	g.ns.Buy()
+	local name, item, units = g.last()
+	same("StartCommoditiesPurchase 7 8", name .. " " .. item .. " " .. units)
+	g.fire("COMMODITY_PRICE_UPDATED", 11, 86)
+	same("confirm", m.step)
+	same("StartCommoditiesPurchase", (g.last())) -- nothing bought yet
+	g.ns.Confirm()
+	same("ConfirmCommoditiesPurchase", (g.last()))
+	g.fire("COMMODITY_PURCHASE_SUCCEEDED")
+	g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7)
+	same("Bought 8 for 86c.", m.message)
+	same(0, m.wanted)
+	same(false, (select(2, g.ns.BuyState())))
+end)
+
+test("a price that went up is never paid", function()
+	local g, m = cloth()
+	g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7)
+	g.ns.Buy()
+	g.fire("COMMODITY_PRICE_UPDATED", 11, 87)
+	same("looking", m.step)
+	local cancelled
+	for _, s in ipairs(g.sent) do cancelled = cancelled or s[1] == "CancelCommoditiesPurchase"; assert(s[1] ~= "ConfirmCommoditiesPurchase") end
+	same(true, cancelled)
+	g.listed = { { unitPrice = 13, quantity = 5 } }
+	g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7)
+	has(select(3, g.ns.BuyState()), "The cheapest now is 13c, above the 12c limit.")
+	same(false, (select(2, g.ns.BuyState())))
+end)
+
+test("old prices, too little gold and leaving stop a purchase", function()
+	local g, m = cloth()
+	g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7)
+	g.gold = 85
+	g.ns.Buy()
+	has(m.message, "enough gold")
+	g.gold = 1000
+	g.now = g.now + 61
+	g.ns.Buy()
+	same("SendSearchQuery", (g.last()))
+	g.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 7)
+	g.ns.Buy()
+	g.fire("COMMODITY_PRICE_UPDATED", 11, 86)
+	g.fire("AUCTION_HOUSE_CLOSED")
+	same("CancelCommoditiesPurchase", (g.last()))
+	same("idle", m.step)
+	g.ns.Confirm()
+	same("CancelCommoditiesPurchase", (g.last()))
+end)
+
+test("a search that gets no answer is tried three times", function()
+	local g, m = cloth()
+	for _ = 1, 3 do same("looking", m.step); g.elapse() end
+	same("idle", m.step)
+	has(m.message, "didn't answer")
+	same(3, #g.sent)
+end)
+
+test("gear is matched to its exact version and bought one at a time", function()
+	local g = game(data())
+	local m = g.ns.market
+	local function link(bonus) return "|Hitem:8::::::::20:1489::1:1:" .. bonus .. ":1:28:5238:::::|h[Helm]|h" end
+	g.kinds = { [8] = { isCommodity = false } }
+	local function row(item, suffix, price) return { itemKey = { itemID = item, itemLevel = 20, itemSuffix = suffix }, minPrice = price } end
+	g.browse = { row(8, 1, 900), row(9, 3, 100), row(8, 2, 5000) }
+	g.listed = { [1] = { { auctionID = 5, itemLink = link(77), buyoutAmount = 900, quantity = 1 } },
+		[2] = { { auctionID = 6, itemLink = link(55), buyoutAmount = 1100, quantity = 1 }, { auctionID = 7, itemLink = link(55), buyoutAmount = 1000, quantity = 1 },
+			{ auctionID = 8, itemLink = link(55), quantity = 1, bidAmount = 1 }, { auctionID = 9, itemLink = link(55), buyoutAmount = 10, quantity = 1, containsOwnerItem = true } } }
+	g.ns.Look({ item = 8, variant = "55", name = "Helm", lowest = 1000, units = 2 }, 1050, 2)
+	same("SendBrowseQuery", (g.last()))
+	g.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+	local _, key = g.last()
+	same(1, key.itemSuffix)
+	g.fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+	_, key = g.last()
+	same(2, key.itemSuffix)
+	g.fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+	same(2, #m.offers)
+	g.ns.Buy()
+	same("SendSearchQuery", (g.last()))
+	same("Buy 1 for 1000c in total?", (select(3, g.ns.BuyState())))
+	g.ns.Confirm()
+	local name, auction, price = g.last()
+	same("PlaceBid 7 1000", name .. " " .. auction .. " " .. price)
+	g.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 7)
+	same(1, m.wanted)
+	same("SendBrowseQuery", (g.last()))
+end)
+
+test("this auction house's deals come first", function()
+	local ns = game().ns
+	local d = { houses = { { id = 111, name = "Alliance" }, { id = 117, name = "Blackwater" } }, deals = { { house = 117 }, { house = 111 }, { house = 117 } } }
+	same(111, ns.HouseHere(d, "Alliance"))
+	same(117, ns.HouseHere(d, nil))
+	same(117, ns.HouseHere(d, "Neutral"))
+	same(nil, ns.HouseHere(d, "Horde"))
+	same(111, ns.Rows(d, "deals", 111)[1].house)
+	same(117, ns.Rows(d, "deals", nil)[1].house)
+	same(3, #ns.Rows(d, "deals", 111))
+	same(0, #ns.Rows(d, "favorites", 111))
+end)
+
+test("the window opens, lists, and closes with the auction house", function()
+	local g = game()
+	dofile("samples/Data.lua")
+	AuctionHouseFrame, g.faction = {}, "Alliance"
+	g.kinds = {}
+	g.fire("AUCTION_HOUSE_SHOW")
+	same(nil, g.named.KleptoMarketPanel) -- never by itself
+	g.named.KleptoMarketOpenButton.scripts.OnClick()
+	local panel = g.named.KleptoMarketPanel
+	same("You are at: Alliance", panel.House.text)
+	same(#KleptoMarketData.deals > 0, true)
+	panel.Favorites.scripts.OnClick()
+	same("Your price", panel.HeadFirst.text)
+	g.ns.Look(KleptoMarketData.favorites[1], 8500, 1)
+	has(panel.Detail.About.text, "at or below 8500c")
+	has(panel.Detail.Name.text, "Sample Flask")
+	panel.Deals.scripts.OnClick()
+	g.ns.Look(KleptoMarketData.deals[1], 7125, 10)
+	has(panel.Detail.About.text, "Buy up to 10 for no more than 7125c each.")
+	g.named.KleptoMarketOpenButton.scripts.OnClick()
+	same(false, panel.shown)
+	same(nil, g.ns.market.entry)
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))

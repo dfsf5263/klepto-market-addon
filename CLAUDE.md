@@ -9,10 +9,11 @@ The WoW Forever addon for the KleptoMarket app. This repo is public.
 - Plain Lua 5.1 for interface 16001, with no outside libraries.
 - Never put a server address, a token, trades or how the Collector works anything out in this repo.
 - The addon shows the Collector's figures and never works out a price, profit or confidence.
-- One Refresh button, on the auction house window only. It never reloads by itself, and nothing alerts elsewhere in game.
+- Its buttons are on the auction house window only. It never reloads or opens by itself, and nothing alerts elsewhere in game.
 - `samples/Data.lua` is what the app writes. When its shape changes so that an older addon can't read it, raise `ns.FORMAT` here and in the app.
 - `KleptoMarket_Data` is written by the app and never shipped: CurseForge replaces every folder it installs.
-- The user confirms every purchase.
+- The user confirms every purchase with a second click, and never pays more than the total shown.
+- `Prices.lua` and `Market.lua` don't touch the screen, so `tests/run.lua` can test them. An item's variant is the bonus number in its link.
 - Money is a whole number of copper, per unit.
 - Docs and comments describe only the current state. Git is the history.
 - `media/curseforge.md` holds the CurseForge page. A tag `v<version>` publishes to GitHub, and to CurseForge once the toc has `X-Curse-Project-ID` and the repo has the `CF_API_TOKEN` secret.

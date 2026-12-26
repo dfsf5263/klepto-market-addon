@@ -1,12 +1,16 @@
 ## Interface: 16001
 ## Title: KleptoMarket
-## Notes: Brings the KleptoMarket app's deals and prices into the game.
+## Notes: Auction prices on item tooltips, and your deals and favorites at the auction house.
 ## Author: dfsf5263
-## Version: 0.1.0
+## Version: 0.2.0
 ## X-Website: https://github.com/dfsf5263/klepto-market-addon
 ## OptionalDeps: KleptoMarket_Data
 ## SavedVariables: KleptoMarketDB
 
 Data.lua
+Prices.lua
+Tooltip.lua
+Market.lua
+Panel.lua
 RefreshButton.lua
 KleptoMarket.lua
