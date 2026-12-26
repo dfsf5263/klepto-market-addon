@@ -10,6 +10,7 @@ The WoW Forever addon for the KleptoMarket app. This repo is public.
 - Never put a server address, a token, trades or how the Collector works anything out in this repo.
 - The addon shows the Collector's figures and never works out a price, profit or confidence.
 - Its buttons are on the auction house window only. It never reloads or opens by itself, and nothing alerts elsewhere in game.
+- In chat it only answers `!price` and `!pc`, behind switches that start off. It sends prices only, and saves nothing about who asked. `ns.NewAnswers` in `Chat.lua` decides who answers without touching the game, so the tests can run several members at once. Raise its `VERSION` when the hidden message changes.
 - `samples/Data.lua` is what the app writes. When its shape changes so that an older addon can't read it, raise `ns.FORMAT` here and in the app.
 - `KleptoMarket_Data` is written by the app and never shipped, so an update leaves it alone.
 - The user confirms every purchase with a second click, and never pays more than the total shown.

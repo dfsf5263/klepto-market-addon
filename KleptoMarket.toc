@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: KleptoMarket
-## Notes: Auction prices on item tooltips, and your deals and favorites at the auction house.
+## Notes: Auction prices on item tooltips, and your deals and favorites at the auction house. Answers !price in chat.
 ## Author: dfsf5263
-## Version: 0.4.0
+## Version: 0.5.0
 ## X-Website: https://github.com/dfsf5263/klepto-market-addon
 ## OptionalDeps: KleptoMarket_Data
 ## SavedVariables: KleptoMarketDB
@@ -12,6 +12,8 @@ Prices.lua
 Tooltip.lua
 Market.lua
 Ledger.lua
+Chat.lua
+Options.lua
 Panel.lua
 RefreshButton.lua
 KleptoMarket.lua

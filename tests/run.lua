@@ -53,7 +53,7 @@ local function game(data, saved)
 	GetMoneyString = function(copper) return copper .. "c" end
 	GetMoney = function() return g.gold end
 	UnitFactionGroup = function() return g.faction end
-	Enum = { TooltipDataType = { Item = 0 } }
+	Enum = { TooltipDataType = { Item = 0 }, SendAddonMessageResult = { Success = 0 } }
 	TooltipDataProcessor = { AddTooltipPostCall = function(_, f) g.addToTooltip = f end }
 	C_Item = { GetItemIconByID = function() return 1 end, GetItemNameByID = function() return "Known by the game" end }
 	C_Item.GetItemInfo = function(link) if g.info and g.info[link] then return g.info[link], link, 3, nil, nil, nil, nil, nil, nil, nil, g.vendor end end
@@ -97,6 +97,27 @@ local function game(data, saved)
 	rawset(GameTooltip, "SetText", function() g.tip = {} end)
 	rawset(GameTooltip, "AddLine", function(_, line) table.insert(g.tip, line) end)
 	rawset(GameTooltip, "IsOwned", function() return false end)
+	g.said, g.told, g.switches, issecretvalue = {}, {}, {}, nil
+	GetTime = function() return g.now end
+	IsInInstance = function() return g.inside or false end
+	C_ChatInfo = {
+		RegisterAddonMessagePrefix = function(prefix) g.prefix = prefix end,
+		InChatMessagingLockdown = function() return g.locked or false end,
+		SendAddonMessage = function(...) g.told[#g.told + 1] = { ... }; return g.refused or 0 end,
+		SendChatMessage = function(...) g.said[#g.said + 1] = { ... } end,
+	}
+	CreateSettingsListSectionHeaderInitializer = function(title) return title end
+	Settings = {
+		VarType = { Boolean = "boolean" },
+		RegisterVerticalLayoutCategory = function(name) return { name = name } end,
+		RegisterInitializer = function() end,
+		RegisterAddOnSetting = function(_, _, key, store, _, name, default)
+			if store[key] == nil then store[key] = default end
+			return { key = key, name = name }
+		end,
+		CreateCheckbox = function(_, setting) g.switches[#g.switches + 1] = setting.name end,
+		RegisterAddOnCategory = function(category) g.options = category.name end,
+	}
 	g.ns = {}
 	KleptoMarketDB = g.saved
 	for line in io.lines("KleptoMarket.toc") do
@@ -716,6 +737,253 @@ test("the window sits beside the auction house and shares the place with KleptoD
 	same(true, panel.shown)
 	DisenchantValueAuctionPanel.hooks.OnShow()
 	same(false, panel.shown)
+end)
+
+-- Price answers in chat
+local function link(item, name, variant)
+	return "|cnIQ1:|Hitem:" .. item .. "::::::::60::::" .. (variant and "1:" .. variant or "") .. "::::|h[" .. name .. "]|h|r"
+end
+local FLASK, HELM = link(900001, "Sample Flask"), link(900002, "Sample Helm of the Bear", 12722)
+
+test("a price question needs the command first and one item link", function()
+	local ns = game().ns
+	for _, text in ipairs({ "!price " .. FLASK, "!pc " .. FLASK, "!PC" .. FLASK, "  !Price  " .. FLASK .. " please" }) do
+		local found, item, variant = ns.PriceQuestion(text)
+		same(FLASK, found)
+		same(900001, item)
+		same("", variant)
+	end
+	same("12722", select(3, ns.PriceQuestion("!pc " .. HELM)))
+	same(FLASK:gsub("cnIQ1:", "cffffffff"), (ns.PriceQuestion("!pc " .. FLASK:gsub("cnIQ1:", "cffffffff"))))
+	for _, text in ipairs({ "!price", "!price Sample Flask", FLASK, "price " .. FLASK, "?" .. FLASK, "hey !pc " .. FLASK, "!pcs " .. FLASK, "!pc " .. FLASK .. FLASK, "" }) do
+		same(nil, (ns.PriceQuestion(text)))
+	end
+end)
+
+test("money is written out for chat", function()
+	local ns = game().ns
+	same("4s 90c", ns.PlainMoney(490))
+	same("2g 3s 85c", ns.PlainMoney(20385))
+	same("260g", ns.PlainMoney(2600000))
+	same("5g 1c", ns.PlainMoney(50001))
+	same("0c", ns.PlainMoney(0))
+end)
+
+local function chatData(at)
+	return { format = 1, takenAt = at or taken, houses = { { id = 111, name = "Alliance" }, { id = 117, name = "Blackwater" } }, deals = {}, favorites = {},
+		prices = { [111] = ";900001::490:501:2300;900002:12722:60000:62000:3;900004:777:99999999:98989898:1234567;",
+			[117] = ";900002:12722:20000:62000:1;900004:777:99999999:98989898:1234567;" } }
+end
+
+test("the answer has the prices of both houses, their time and where they come from", function()
+	local ns, d = game().ns, chatData()
+	same(FLASK .. " Alliance: cheapest 4s 90c, market 5s 1c, 2,300 listed. Blackwater: none listed. (Prices from 7:15 PM via Klepto Market)",
+		ns.PriceAnswer(d, FLASK, 900001, "", taken + 60))
+	has(ns.PriceAnswer(d, HELM, 900002, "12722", taken), "Blackwater: cheapest 2g, market 6g 20s, 1 listed.")
+	same(HELM .. " isn't listed at Alliance or Blackwater. (Prices from 7:15 PM via Klepto Market)", ns.PriceAnswer(d, HELM, 900002, "", taken))
+	has(ns.PriceAnswer(d, FLASK, 900001, "", taken + 10 * 3600), "(Prices from Jan 2, 7:15 PM via Klepto Market)")
+	same(nil, ns.PriceAnswer(d, FLASK, 900001, "", taken + 24 * 3600 + 1))
+	same(nil, ns.PriceAnswer(nil, FLASK, 900001, "", taken))
+end)
+
+test("the longest answer still fits in one message and keeps its ending", function()
+	local ns = game().ns
+	for size = 5, 70 do
+		local name = ("x"):rep(size)
+		local text = ns.PriceAnswer(chatData(), link(900004, name, "777"), 900004, "777", taken + 20 * 3600)
+		assert(#text <= 255, #text)
+		has(text, "[" .. name .. "]")
+		same("via Klepto Market)", text:sub(-18))
+	end
+end)
+
+-- Several members, each with the addon, in one chat. Every PC gets what is said and the hidden messages 0.1 seconds later.
+local function members(list)
+	local ns = game().ns
+	local w = { t = 0, due = {}, said = {}, people = {} }
+	local function after(wait, f) w.due[#w.due + 1] = { at = w.t + wait, n = #w.due, f = f } end
+	for _, m in ipairs(list) do
+		m.takenAt, m.switches = m.takenAt or taken, m.switches or { GUILD = true, PARTY = true, WHISPER = true }
+		m.answers = ns.NewAnswers({
+			now = function() return w.t end, after = function(wait, f) after(wait, function() if not m.offline then f() end end) end,
+			random = function() return m.random or math.random() end, me = function() return m.name end,
+			takenAt = function() return m.takenAt end, age = function() return taken + 60 - m.takenAt end,
+			on = function(chat) return m.switches[chat] end,
+			answer = function(q) return ns.PriceAnswer(chatData(m.takenAt), q.link, q.item, q.variant, taken + 60) end,
+			tell = function(_, text)
+				if m.trial then return false end
+				if m.leaves then m.offline = true end
+				for _, other in ipairs(list) do after(m.lag or 0.1, function() if not other.offline then other.answers.Told(text) end end) end
+				return true
+			end,
+			say = function(chat, text, to)
+				w.said[#w.said + 1] = { who = m.name, chat = chat, text = text, to = to, at = w.t }
+				if chat ~= "WHISPER" then w.say(chat, text, m.name) end
+			end,
+		})
+	end
+	function w.say(chat, text, who)
+		for _, other in ipairs(list) do after(0.1, function() if not other.offline then other.answers.Heard(chat, text, "Player-" .. who, who) end end) end
+	end
+	function w.run(seconds)
+		local stop = w.t + seconds
+		while true do
+			table.sort(w.due, function(a, b) if a.at ~= b.at then return a.at < b.at end return a.n < b.n end)
+			if not w.due[1] or w.due[1].at > stop then break end
+			local next = table.remove(w.due, 1)
+			w.t = next.at
+			next.f()
+		end
+		w.t = stop
+	end
+	return w
+end
+
+test("only one member answers, in the guild and in a party", function()
+	for round = 1, 200 do
+		local w = members({ { name = "Ann" }, { name = "Bob" }, { name = "Cat" }, { name = "Dan" }, { name = "Eve" } })
+		local chat = round % 2 == 0 and "GUILD" or "PARTY"
+		w.say(chat, "!pc " .. FLASK, "Zed")
+		w.run(20)
+		same(1, #w.said)
+		same(chat, w.said[1].chat)
+		assert(w.said[1].at < 1.4, w.said[1].at)
+	end
+end)
+
+test("the newest prices win, also when two claim at once", function()
+	for _ = 1, 100 do
+		local w = members({ { name = "Ann", takenAt = taken - 3600 }, { name = "Bob" }, { name = "Cat", takenAt = taken - 7200 } })
+		w.say("GUILD", "!price " .. FLASK, "Zed")
+		w.run(20)
+		same(1, #w.said)
+		same("Bob", w.said[1].who)
+	end
+	-- Ann's turn comes at the same moment as Bob's.
+	local w = members({ { name = "Ann", takenAt = taken - 3600, random = 0 }, { name = "Bob", random = 1 } })
+	w.say("GUILD", "!price " .. FLASK, "Zed")
+	w.run(20)
+	same(1, #w.said)
+	same("Bob", w.said[1].who)
+end)
+
+test("two claims with the same prices go to the first name", function()
+	local w = members({ { name = "Cat", random = 0.5 }, { name = "Bob", random = 0.5 }, { name = "Dan", random = 0.5 } })
+	w.say("PARTY", "!pc " .. FLASK, "Zed")
+	w.run(20)
+	same(1, #w.said)
+	same("Bob", w.said[1].who)
+end)
+
+test("a slow connection doesn't cause a second answer", function()
+	for _ = 1, 100 do
+		local w = members({ { name = "Ann", lag = 0.5 }, { name = "Bob", lag = 0.5 }, { name = "Cat" } })
+		w.say("GUILD", "!pc " .. FLASK, "Zed")
+		w.run(20)
+		same(1, #w.said)
+	end
+end)
+
+test("the next one steps in when the winner goes offline", function()
+	for _ = 1, 100 do
+		local w = members({ { name = "Ann", random = 0, leaves = true }, { name = "Bob", random = 0.9 }, { name = "Cat", random = 0.1 } })
+		w.say("GUILD", "!pc " .. FLASK, "Zed")
+		w.run(30)
+		same(1, #w.said)
+		same("Cat", w.said[1].who)
+		assert(w.said[1].at > 3 and w.said[1].at < 6, w.said[1].at)
+	end
+end)
+
+test("one that can't send hidden messages leaves it to the others", function()
+	local w = members({ { name = "Ann", trial = true, random = 0 }, { name = "Bob", random = 1 } })
+	w.say("GUILD", "!pc " .. FLASK, "Zed")
+	w.run(20)
+	same("Bob", w.said[1].who)
+	w = members({ { name = "Ann", trial = true } })
+	w.say("GUILD", "!pc " .. FLASK, "Zed")
+	w.say("WHISPER", "!pc " .. HELM, "Yan")
+	w.run(20)
+	same(1, #w.said)
+	same("WHISPER", w.said[1].chat)
+end)
+
+test("the same item is answered once every 30 seconds in a chat, and a person once every 5", function()
+	local w = members({ { name = "Ann" }, { name = "Bob" } })
+	w.say("GUILD", "!pc " .. FLASK, "Zed")
+	w.say("GUILD", "!pc " .. FLASK, "Yan")
+	w.run(3)
+	same(1, #w.said)
+	w.say("GUILD", "!pc " .. FLASK, "Xia")
+	w.say("PARTY", "!pc " .. FLASK, "Wes") -- another chat hasn't seen it
+	w.run(6)
+	same(2, #w.said)
+	w.say("GUILD", "!pc " .. HELM, "Zed")
+	w.say("GUILD", "!pc " .. link(900004, "Long Thing", "777"), "Zed")
+	w.run(3)
+	same(3, #w.said)
+	w.run(30)
+	w.say("GUILD", "!pc " .. FLASK, "Xia")
+	w.run(3)
+	same(4, #w.said)
+end)
+
+test("whispers are answered at once, to whoever asked", function()
+	local w = members({ { name = "Ann" } })
+	w.say("WHISPER", "!price " .. FLASK, "Zed")
+	w.run(0.2)
+	same("Zed", w.said[1].to)
+	w.say("WHISPER", "!price " .. HELM, "Zed")
+	w.run(1)
+	same(1, #w.said)
+end)
+
+test("nothing is answered until a switch is on", function()
+	local g = game(chatData())
+	same("Klepto Market", g.options)
+	same("Answer in guild chat, Answer in party chat, Answer whispers", table.concat(g.switches, ", "))
+	local function ask(event, flag) g.fire(event, "!pc " .. FLASK, "Zed Example", "", "", "", flag or "", 0, 0, "", 0, 1, "Player-1") end
+	ask("CHAT_MSG_GUILD"); ask("CHAT_MSG_PARTY"); ask("CHAT_MSG_WHISPER")
+	g.elapse(); g.elapse()
+	same(0, #g.said + #g.told)
+	KleptoMarketDB.chat.WHISPER = true
+	ask("CHAT_MSG_WHISPER", "GM")
+	same(0, #g.said)
+	g.locked = true; ask("CHAT_MSG_WHISPER"); g.locked = false
+	g.inside = true; ask("CHAT_MSG_WHISPER"); g.inside = false
+	same(0, #g.said)
+	ask("CHAT_MSG_WHISPER")
+	has(g.said[1][1], "via Klepto Market)")
+	same("WHISPER", g.said[1][2])
+	same("Zed Example", g.said[1][4])
+end)
+
+test("a guild question goes through the game's hidden messages", function()
+	local g = game(chatData(), { chat = { GUILD = true } })
+	local function ask(who) g.fire("CHAT_MSG_GUILD", "!pc " .. FLASK, who, "", "", "", "", 0, 0, "", 0, 1, "Player-" .. who) end
+	ask("Zed")
+	g.elapse()
+	same("KleptoMarket GUILD", g.told[1][1] .. " " .. g.told[1][3])
+	g.fire("CHAT_MSG_ADDON", "KleptoMarket", g.told[1][2], "GUILD", "Ann Example") -- its own, coming back
+	g.fire("CHAT_MSG_ADDON", "Other", "1;2;3;4", "GUILD", "Bob")
+	g.fire("CHAT_MSG_ADDON", "KleptoMarket", "nonsense", "GUILD", "Bob")
+	g.elapse()
+	same(1, #g.said)
+	same("GUILD", g.said[1][2])
+	same(nil, g.said[1][4])
+	g.now, g.refused = g.now + 60, 11
+	ask("Yan")
+	g.elapse(); g.elapse()
+	same(1, #g.said)
+end)
+
+test("chat the game hides is left alone", function()
+	local g = game(chatData(), { chat = { GUILD = true, WHISPER = true } })
+	local secret = setmetatable({}, { __index = function() error("read a hidden value") end })
+	issecretvalue = function(value) return value == secret end
+	g.fire("CHAT_MSG_WHISPER", secret, secret, "", "", "", "", 0, 0, "", 0, 1, secret)
+	g.fire("CHAT_MSG_ADDON", "KleptoMarket", secret, "GUILD", secret)
+	same(0, #g.said + #g.told)
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))

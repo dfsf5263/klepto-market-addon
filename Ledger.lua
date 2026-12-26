@@ -22,7 +22,7 @@ end
 local function itemKey(item, variant) return item .. ":" .. variant end
 
 -- First and last name, because only both together are unique in Forever. The last name comes where other versions of the game give a realm.
-local function character()
+function ns.Character()
 	local first, last = UnitNameUnmodified("player")
 	return last and last ~= "" and first .. " " .. last or first
 end
@@ -30,7 +30,7 @@ end
 local function record(kind, trade)
 	local l = ledger()
 	if not l then return end
-	trade.type, trade.n, trade.at, trade.who = kind, l.next, time(), character()
+	trade.type, trade.n, trade.at, trade.who = kind, l.next, time(), ns.Character()
 	l.next = l.next + 1
 	l.trades[#l.trades + 1] = trade
 	ns.Log("ledger", kind, trade.item, trade.variant, "units", trade.units, "total", trade.total)

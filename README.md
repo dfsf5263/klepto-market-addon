@@ -14,6 +14,18 @@ Item tooltips show the cheapest auction and the market price in each auction hou
 - Everything else: one auction at a time, also with a second click to confirm. Each version of gear with random stats, such as "of the Bear", counts as its own item.
 - For a deal, it never offers anything above the most the app says to pay. For a favorite, the limit is your own price, if you set one.
 
+## Price answers in chat
+
+Someone types `!price` or `!pc` and an item link, and the addon answers in the same place:
+
+> [Runecloth] Alliance: cheapest 4s 90c, market 5s 1c, 2,300 listed. Blackwater: none listed. (Prices from 5:16 PM via Klepto Market)
+
+- It works in guild chat, party chat and whispers. Each has its own switch in the game's **Options**, under **AddOns**, **Klepto Market**. All three start off.
+- When several members have it on, only one answers in guild or party chat: the one with the newest prices. The addons agree on that through hidden messages, which hold the question's ID, the time of the prices and the character's name.
+- It answers a person at most once every 5 seconds, and the same item once every 30 seconds in guild or party chat. It says nothing when its prices are more than a day old.
+- It stays quiet in dungeons, raids and PvP matches, where the game can hide chat from addons.
+- It only sends prices, never your deals, favorites or trades, and doesn't save who asked.
+
 ## Trades
 
 The addon quietly records your own auction house trades for the app: what you buy, post, sell and cancel, what expires, and what you sell to a vendor after buying it at the auction house. Sales and expired auctions are recorded when you collect their mail. It never records other players' names, and everything stays on your PC until the app picks it up.
