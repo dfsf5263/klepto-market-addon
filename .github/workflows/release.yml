@@ -18,10 +18,8 @@ jobs:
       - name: Check the version
         run: |
           grep -qx "## Version: ${GITHUB_REF_NAME#v}" KleptoMarket.toc
-      # Goes to GitHub, and to CurseForge too once KleptoMarket.toc has X-Curse-Project-ID and the secret is set.
       - uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
         env:
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           GITHUB_OAUTH: ${{ github.token }}
       # The app looks for these two by name.
       - run: |
