@@ -21,10 +21,10 @@ end
 
 local function itemKey(item, variant) return item .. ":" .. variant end
 
--- Forever has one realm and gives it no name.
+-- First and last name, because only both together are unique in Forever. The last name comes where other versions of the game give a realm.
 local function character()
-	local realm = GetRealmName()
-	return realm and realm ~= "" and UnitName("player") .. "-" .. realm or UnitName("player")
+	local first, last = UnitNameUnmodified("player")
+	return last and last ~= "" and first .. " " .. last or first
 end
 
 local function record(kind, trade)

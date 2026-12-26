@@ -81,7 +81,7 @@ local function game(data, saved)
 	C_AuctionHouse.CalculateCommodityDeposit = function(_, _, units) return units * 2 end
 	C_AuctionHouse.CalculateItemDeposit = function() return 30 end
 	g.mail, g.bags = {}, {}
-	UnitName, GetRealmName = function() return "Me" end, function() return "Home" end
+	UnitNameUnmodified = function() return "Ann", "Example" end
 	GetInboxNumItems = function() return #g.mail end
 	GetInboxHeaderInfo = function(i) return nil, nil, "Auction House", g.mail[i].subject, g.mail[i].money or 0, 0, 29.5 end
 	GetInboxInvoiceInfo = function(i) return unpack(g.mail[i].invoice or {}, 1, 11) end
@@ -529,7 +529,7 @@ test("purchases are recorded once the game says they happened", function()
 	g.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 0) -- the game says this for stackable goods too
 	g.fire("COMMODITY_PURCHASE_SUCCEEDED")
 	local buy = traded("buy")[1]
-	same("7::3:150:111:Me-Home", table.concat({ buy.item, buy.variant, buy.units, buy.total, buy.house, buy.who }, ":"))
+	same("7::3:150:111:Ann Example", table.concat({ buy.item, buy.variant, buy.units, buy.total, buy.house, buy.who }, ":"))
 	g.fire("COMMODITY_PURCHASE_SUCCEEDED")
 	same(1, #traded("buy"))
 
@@ -550,12 +550,12 @@ test("purchases are recorded once the game says they happened", function()
 	same(2, #traded("buy"))
 end)
 
-test("a character without a realm name has no dash", function()
+test("a character without a last name is recorded by the first", function()
 	local g = game(data())
-	GetRealmName = function() return "" end
+	UnitNameUnmodified = function() return "Ann" end
 	C_AuctionHouse.PostCommodity("item:7", 1, 1, 10)
 	g.fire("AUCTION_HOUSE_AUCTION_CREATED", 1)
-	same("Me", traded("post")[1].who)
+	same("Ann", traded("post")[1].who)
 end)
 
 test("a sale is matched to its auction by name and price", function()
