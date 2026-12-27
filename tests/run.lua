@@ -100,7 +100,6 @@ local function game(data, saved)
 	g.said, g.whispered, g.told, g.switches, issecretvalue = {}, {}, {}, {}, nil
 	GetTime = function() return g.now end
 	GetServerTime = GetTime
-	IsInInstance = function() return g.inside or false end
 	BNIsSelf = function(friend) return friend == 1 end
 	C_BattleNet = { SendWhisper = function(...) g.whispered[#g.whispered + 1] = { ... }; return true end }
 	C_ChatInfo = {
@@ -969,11 +968,22 @@ test("nothing is answered while its switch is off", function()
 	ask("CHAT_MSG_WHISPER", "GM")
 	same(0, #g.said)
 	g.locked = true; ask("CHAT_MSG_WHISPER"); g.locked = false
-	g.inside = true; ask("CHAT_MSG_WHISPER"); g.inside = false
 	same(0, #g.said)
 	ask("CHAT_MSG_WHISPER")
 	has(g.said[1][1], "via Klepto Market)")
 	same("WHISPER", g.said[1][2])
+	same("Zed Example", g.said[1][4])
+end)
+
+test("a dungeon or a fight doesn't keep it quiet", function()
+	local g = game(chatData(), { chat = { WHISPER = true } })
+	local was = { _G.IsInInstance, _G.InCombatLockdown }
+	rawset(_G, "IsInInstance", function() return true, "party" end)
+	rawset(_G, "InCombatLockdown", function() return true end)
+	g.fire("CHAT_MSG_WHISPER", "!price " .. FLASK, "Zed Example", "", "", "", "", 0, 0, "", 0, 1, "Player-1")
+	rawset(_G, "IsInInstance", was[1])
+	rawset(_G, "InCombatLockdown", was[2])
+	same(1, #g.said)
 	same("Zed Example", g.said[1][4])
 end)
 
@@ -1002,7 +1012,7 @@ test("a Battle.net friend's whisper is answered as one", function()
 	ask("!pc " .. FLASK, 1) -- your own account
 	ask("hello", 7)
 	KleptoMarketDB.chat.WHISPER = false; ask("!pc " .. FLASK, 7); KleptoMarketDB.chat.WHISPER = true
-	g.inside = true; ask("!pc " .. FLASK, 7); g.inside = false
+	g.locked = true; ask("!pc " .. FLASK, 7); g.locked = false
 	same(0, #g.whispered)
 	ask("!pc " .. FLASK, 7)
 	ask("!pc " .. HELM, 7) -- too soon

@@ -184,11 +184,12 @@ ns.CHAT_EVENTS = { "CHAT_MSG_GUILD", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", 
 
 local answers
 
--- In dungeons, raids and PvP matches the game can hide what is said from addons, and trying to read it is an error.
-local function quiet()
-	return IsInInstance() or (C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) or false
+-- The game can stop addons from sending chat for a while. Only that keeps the addon quiet, not where you are or whether you're fighting.
+local function locked()
+	return C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() or false
 end
 
+-- It can also hide what is said from addons, and trying to read it is an error.
 local function hidden(...)
 	for i = 1, issecretvalue and select("#", ...) or 0 do
 		if issecretvalue((select(i, ...))) then return true end
@@ -205,7 +206,7 @@ function ns.StartChat()
 		me = ns.Character,
 		takenAt = function() return KleptoMarketData.takenAt end,
 		age = function() return GetServerTime() - KleptoMarketData.takenAt end,
-		on = function(chat) return KleptoMarketDB.chat[chat] == true and not quiet() end,
+		on = function(chat) return KleptoMarketDB.chat[chat] == true and not locked() end,
 		answer = function(question) return ns.PriceAnswer(KleptoMarketData, question.link, question.item, question.variant, GetServerTime()) end,
 		tell = function(chat, text) return C_ChatInfo.SendAddonMessage(PREFIX, text, chat) == Enum.SendAddonMessageResult.Success end,
 		say = function(chat, text, to)
