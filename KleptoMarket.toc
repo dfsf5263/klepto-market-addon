@@ -2,7 +2,7 @@
 ## Title: KleptoMarket
 ## Notes: Auction prices on item tooltips, and your deals and favorites at the auction house. Answers !price in chat.
 ## Author: dfsf5263
-## Version: 0.5.1
+## Version: 0.5.2
 ## X-Website: https://github.com/dfsf5263/klepto-market-addon
 ## OptionalDeps: KleptoMarket_Data
 ## SavedVariables: KleptoMarketDB
