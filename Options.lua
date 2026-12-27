@@ -4,7 +4,7 @@ local _, ns = ...
 local SWITCHES = {
 	{ "GUILD", "Answer in guild chat", "When someone types !price or !pc and an item link in guild chat, answer there. If several members have this on, only one answers." },
 	{ "PARTY", "Answer in party chat", "When someone types !price or !pc and an item link in party chat, answer there. If several members have this on, only one answers." },
-	{ "WHISPER", "Answer whispers", "When anyone whispers you !price or !pc and an item link, whisper the prices back." },
+	{ "WHISPER", "Answer whispers", "When anyone whispers you !price or !pc and an item link, from a character or as a Battle.net friend, whisper the prices back." },
 }
 
 function ns.AddOptions()

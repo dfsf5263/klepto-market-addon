@@ -20,7 +20,7 @@ Someone types `!price` or `!pc` and an item link, and the addon answers in the s
 
 > [Runecloth] Alliance: cheapest 4s 90c, market 5s 1c, 2,300 listed. Blackwater: none listed. (Prices from 18 min ago via Klepto Market)
 
-- It works in guild chat, party chat and whispers. Each has its own switch in the game's **Options**, under **AddOns**, **Klepto Market**. All three start on.
+- It works in guild chat, party chat and whispers, also from Battle.net friends. Each has its own switch in the game's **Options**, under **AddOns**, **Klepto Market**. All three start on.
 - When several members have it on, only one answers in guild or party chat: the one with the newest prices. The addons agree on that through hidden messages, which hold the question's ID, the time of the prices and the character's name.
 - It answers a person at most once every 5 seconds, and the same item once every 30 seconds in guild or party chat. It says nothing when its prices are more than a day old.
 - It stays quiet in dungeons, raids and PvP matches, where the game can hide chat from addons.

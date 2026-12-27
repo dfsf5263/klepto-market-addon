@@ -97,10 +97,12 @@ local function game(data, saved)
 	rawset(GameTooltip, "SetText", function() g.tip = {} end)
 	rawset(GameTooltip, "AddLine", function(_, line) table.insert(g.tip, line) end)
 	rawset(GameTooltip, "IsOwned", function() return false end)
-	g.said, g.told, g.switches, issecretvalue = {}, {}, {}, nil
+	g.said, g.whispered, g.told, g.switches, issecretvalue = {}, {}, {}, {}, nil
 	GetTime = function() return g.now end
 	GetServerTime = GetTime
 	IsInInstance = function() return g.inside or false end
+	BNIsSelf = function(friend) return friend == 1 end
+	C_BattleNet = { SendWhisper = function(...) g.whispered[#g.whispered + 1] = { ... }; return true end }
 	C_ChatInfo = {
 		RegisterAddonMessagePrefix = function(prefix) g.prefix = prefix end,
 		InChatMessagingLockdown = function() return g.locked or false end,
@@ -994,13 +996,32 @@ test("a guild question goes through the game's hidden messages", function()
 	same(1, #g.said)
 end)
 
+test("a Battle.net friend's whisper is answered as one", function()
+	local g = game(chatData())
+	local function ask(text, friend) g.fire("CHAT_MSG_BN_WHISPER", text, "|Kq1|k", "", "", "", "", 0, 0, "", 0, 1, "", friend, false) end
+	ask("!pc " .. FLASK, 1) -- your own account
+	ask("hello", 7)
+	KleptoMarketDB.chat.WHISPER = false; ask("!pc " .. FLASK, 7); KleptoMarketDB.chat.WHISPER = true
+	g.inside = true; ask("!pc " .. FLASK, 7); g.inside = false
+	same(0, #g.whispered)
+	ask("!pc " .. FLASK, 7)
+	ask("!pc " .. HELM, 7) -- too soon
+	ask("!price " .. FLASK:match("|Hitem.-|h.-|h"), 8) -- a link without its color
+	same(2, #g.whispered)
+	same(7, g.whispered[1][1])
+	has(g.whispered[1][2], "via Klepto Market)")
+	same(8, g.whispered[2][1])
+	same(0, #g.said + #g.told)
+end)
+
 test("chat the game hides is left alone", function()
 	local g = game(chatData(), { chat = { GUILD = true, WHISPER = true } })
 	local secret = setmetatable({}, { __index = function() error("read a hidden value") end })
 	issecretvalue = function(value) return value == secret end
 	g.fire("CHAT_MSG_WHISPER", secret, secret, "", "", "", "", 0, 0, "", 0, 1, secret)
+	g.fire("CHAT_MSG_BN_WHISPER", secret, secret, "", "", "", "", 0, 0, "", 0, 1, secret, secret)
 	g.fire("CHAT_MSG_ADDON", "KleptoMarket", secret, "GUILD", secret)
-	same(0, #g.said + #g.told)
+	same(0, #g.said + #g.whispered + #g.told)
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))

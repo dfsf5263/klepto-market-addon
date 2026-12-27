@@ -1,4 +1,4 @@
--- Answers "!price" and "!pc" with an item link in guild chat, party chat and whispers. Each has a switch, and all start on.
+-- Answers "!price" and "!pc" with an item link in guild chat, party chat and whispers, also from Battle.net friends. Each has a switch, and all start on.
 local _, ns = ...
 
 local CREDIT = "via Klepto Market)" -- the end of every answer, which is also how other copies of the addon notice it
@@ -15,7 +15,7 @@ function ns.PriceQuestion(text)
 	local command, rest = text:match("^%s*!(%a+)%s*(.*)$")
 	if not command or not COMMANDS[command:lower()] then return end
 	if select(2, rest:gsub("|Hitem:", "")) ~= 1 then return end
-	local link = rest:match("|c[^|]*|Hitem:[^|]*|h%[.-%]|h|r")
+	local link = rest:match("|c[^|]*|Hitem:[^|]*|h%[.-%]|h|r") or rest:match("|Hitem:[^|]*|h%[.-%]|h") -- colored or not
 	local item, variant = ns.FromLink(link)
 	if item then return link, item, variant end
 end
@@ -180,7 +180,7 @@ end
 
 -- From here on, the game itself.
 local CHATS = { CHAT_MSG_GUILD = "GUILD", CHAT_MSG_PARTY = "PARTY", CHAT_MSG_PARTY_LEADER = "PARTY", CHAT_MSG_WHISPER = "WHISPER" }
-ns.CHAT_EVENTS = { "CHAT_MSG_GUILD", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_WHISPER", "CHAT_MSG_ADDON" }
+ns.CHAT_EVENTS = { "CHAT_MSG_GUILD", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_WHISPER", "CHAT_MSG_BN_WHISPER", "CHAT_MSG_ADDON" }
 
 local answers
 
@@ -208,7 +208,10 @@ function ns.StartChat()
 		on = function(chat) return KleptoMarketDB.chat[chat] == true and not quiet() end,
 		answer = function(question) return ns.PriceAnswer(KleptoMarketData, question.link, question.item, question.variant, GetServerTime()) end,
 		tell = function(chat, text) return C_ChatInfo.SendAddonMessage(PREFIX, text, chat) == Enum.SendAddonMessageResult.Success end,
-		say = function(chat, text, to) C_ChatInfo.SendChatMessage(text, chat, nil, chat == "WHISPER" and to or nil) end,
+		say = function(chat, text, to)
+			if type(to) == "number" then C_BattleNet.SendWhisper(to, text); return end -- a Battle.net friend
+			C_ChatInfo.SendChatMessage(text, chat, nil, chat == "WHISPER" and to or nil)
+		end,
 	})
 end
 
@@ -217,6 +220,12 @@ function ns.ChatEvent(event, ...)
 	if event == "CHAT_MSG_ADDON" then
 		local prefix, text = ...
 		if not hidden(prefix, text) and prefix == PREFIX then answers.Told(text) end
+		return true
+	end
+	if event == "CHAT_MSG_BN_WHISPER" then
+		local text, friend = ..., (select(13, ...))
+		if hidden(text, friend) or type(friend) ~= "number" or BNIsSelf(friend) then return true end
+		answers.Heard("WHISPER", text, "friend " .. friend, friend)
 		return true
 	end
 	local chat = CHATS[event]
